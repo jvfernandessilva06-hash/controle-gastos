@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+}
+
+def versionCodeEnv = System.getenv("VERSION_CODE")
+def keystorePath = System.getenv("KEYSTORE_PATH")
+
+android {
+    namespace 'br.com.controlegastos'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'br.com.controlegastos'
+        minSdk 24
+        targetSdk 34
+        versionCode versionCodeEnv ? versionCodeEnv.toInteger() : 1
+        versionName "1.0." + (versionCodeEnv ?: "1")
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePath && file(keystorePath).exists()) {
+                storeFile file(keystorePath)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            } else {
+                // Sem chave configurada: usa a chave de debug (funciona, mas atualizações podem exigir reinstalar)
+                def debugCfg = signingConfigs.getByName("debug")
+                storeFile debugCfg.storeFile
+                storePassword debugCfg.storePassword
+                keyAlias debugCfg.keyAlias
+                keyPassword debugCfg.keyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "app-ui",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:/Users/neiva/Desktop/sistemaCG/dev-server.js", "C:/Users/neiva/Desktop/sistemaCG/android/app/src/main/assets/www", "5173"],
+      "port": 5173
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:/Users/neiva/Desktop/sistemaCG/dev-server.js", "C:/Users/neiva/Desktop/sistemaCG/site", "5174"],
+      "port": 5174
+    }
+  ]
+}
