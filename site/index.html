@@ -39,6 +39,7 @@
       <li>Abra o arquivo baixado e toque em <b>Instalar</b>. Se pedir, permita que o navegador <b>instale apps desconhecidos</b>. Se o Play Protect perguntar, escolha <b>Instalar mesmo assim</b>.</li>
       <li>Abra o app, toque em <b>Permitir acesso</b> e ative <b>Controle de Gastos</b>.</li>
     </ol>
+    <p style="font-size:14px;color:var(--muted)">Para atualizar, baixe de novo e instale por cima: seus dados continuam. A versão instalada aparece no fim da tela <b>Ajustes</b>.</p>
     <div class="note"><b>Apareceu "Configuração restrita"?</b> Vá em <b>Configurações → Apps → Controle de Gastos</b>, toque em <b>⋮</b> → <b>Permitir configurações restritas</b> e repita o passo 3.</div>
   </main>
   <script>
@@ -47,6 +48,11 @@
       if (!v) return;
       var mb = v.size ? ' · ' + (v.size / 1048576).toFixed(1).replace('.', ',') + ' MB' : '';
       document.getElementById('meta').textContent = 'Versão ' + v.version + mb + ' · Android 7 ou superior';
+      if (v.file) {
+        var a = document.querySelector('a.btn');
+        a.href = v.file;
+        a.setAttribute('download', v.file);
+      }
     }).catch(function () {});
   </script>
 </body>

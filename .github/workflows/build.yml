@@ -59,9 +59,12 @@ jobs:
         run: |
           mkdir -p dist
           cp -r site/. dist/
+          VER="1.0.${{ github.run_number }}"
           cp android/app/build/outputs/apk/release/app-release.apk dist/controle-gastos.apk
+          # Nome com a versão: cada versão tem um endereço novo, sem cache do navegador
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/controle-gastos-$VER.apk"
           SIZE=$(stat -c %s dist/controle-gastos.apk)
-          echo "{\"version\":\"1.0.${{ github.run_number }}\",\"size\":$SIZE,\"date\":\"$(date +%d/%m/%Y)\"}" > dist/version.json
+          echo "{\"version\":\"$VER\",\"file\":\"controle-gastos-$VER.apk\",\"size\":$SIZE,\"date\":\"$(date +%d/%m/%Y)\"}" > dist/version.json
           ls -la dist
 
       - uses: actions/upload-artifact@v4
