@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <rect width="108" height="108" rx="24" fill="#171513"/>
+  <!-- Aba laranja com a borda de baixo ondulada -->
+  <path fill="#F59A23" d="M21 44 C 30 35.5, 52 29.5, 76.5 21.5 C 78.5 21 80 21.8, 80.7 23.6 L 85.6 37.2 C 74 36.2, 58 37.4, 44 40.4 C 34 42.5, 27 43.6, 21 44 Z"/>
+  <!-- Corpo branco com topo levemente curvo -->
+  <path fill="#FFFFFF" d="M19 54 C 19 47.5, 22.5 44.8, 29 44.3 C 45 43.2, 62 40.2, 78 40.6 C 85 40.8, 89 43.5, 89 49.5 L 89 75 C 89 82, 85 86, 78 86 L 30 86 C 23 86, 19 82, 19 75 Z"/>
+  <!-- Fecho: recorte escuro em pílula com a bolinha laranja -->
+  <path fill="#171513" d="M74.5 50.5 L 93 50.5 L 93 74.5 L 74.5 74.5 C 67.9 74.5, 62.5 69.1, 62.5 62.5 C 62.5 55.9, 67.9 50.5, 74.5 50.5 Z"/>
+  <circle cx="74.5" cy="62.5" r="5.2" fill="#F59A23"/>
+</svg>
