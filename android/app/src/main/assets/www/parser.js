@@ -184,19 +184,48 @@
       desc = tl && !generic.test(norm(tl)) ? tl : (type === 'income' ? 'Recebimento' : 'Gasto') + (bank ? ' ' + bank : '');
     }
 
-    return {
-      ok: true,
-      tx: {
-        type: type,
-        amount: Math.round(amount * 100) / 100,
-        desc: desc,
-        category: guessCategory(desc, full, type, opts.rules, found.person),
-        date: n.time || Date.now(),
-        bank: bank || n.app || n.pkg,
-        source: 'auto',
-        raw: full.slice(0, 300)
-      }
+    var pay = paymentInfo(low, type, amount);
+    var tx = {
+      type: type,
+      amount: Math.round(pay.total * 100) / 100,
+      desc: desc,
+      category: guessCategory(desc, full, type, opts.rules, found.person),
+      date: n.time || Date.now(),
+      bank: bank || n.app || n.pkg,
+      source: 'auto',
+      raw: full.slice(0, 300)
     };
+    if (pay.credit) {
+      tx.credit = true;
+      if (pay.last4) tx.last4 = pay.last4;
+      if (pay.installments > 1) tx.installments = pay.installments;
+    }
+    return { ok: true, tx: tx };
+  }
+
+  /**
+   * Descobre se foi no cartão de crédito, o final do cartão e o parcelamento.
+   * low = texto normalizado; amount = primeiro valor encontrado.
+   */
+  function paymentInfo(low, type, amount) {
+    var info = { credit: false, last4: '', installments: 1, total: amount };
+    var m = low.match(/final\s*(\d{4})/);
+    if (m) info.last4 = m[1];
+    if (type === 'expense') {
+      if (/debito/.test(low)) return info;
+      if (/\bpix\b|transferencia|boleto|saque|ted\b|doc\b/.test(low) && !/credito/.test(low)) return info;
+      info.credit = /credito|cartao|fatura|parcel|compra/.test(low);
+    } else {
+      info.credit = /estorno|estornad|reembolso|cashback/.test(low) && /cartao|credito|fatura/.test(low);
+    }
+    if (!info.credit) return info;
+    var inst = low.match(/(?:\bem|parcelad[ao] em|parcelamento em)\s*(\d{1,2})\s*x/) || low.match(/(\d{1,2})\s*x\s*(?:de|sem juros)/) || low.match(/(\d{1,2})\s*parcelas/);
+    if (inst && +inst[1] > 1) info.installments = +inst[1];
+    var parcel = low.match(/(\d{1,2})\s*x\s*de\s*r\s?\$\s?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
+    if (parcel && info.installments > 1 && Math.abs(parseBRL(parcel[2]) - amount) < 0.005) {
+      info.total = parseBRL(parcel[2]) * info.installments; // o primeiro valor era o da parcela
+    }
+    return info;
   }
 
   var api = {
@@ -205,6 +234,7 @@
     merchantKey: merchantKey,
     parseBRL: parseBRL,
     bankFor: bankFor,
+    paymentInfo: paymentInfo,
     norm: norm,
     BANKS: BANKS.map(function (b) { return b.name; }),
     EXPENSE_CATEGORIES: EXPENSE_CATEGORIES,

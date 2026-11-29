@@ -156,8 +156,13 @@
       if (opts.invert) expenseIsPositive = !expenseIsPositive;
       var isExpense = expenseIsPositive ? r.amount > 0 : r.amount < 0;
       var type = isExpense ? 'expense' : 'income';
-      var desc = cleanDesc(r.desc);
+      var pm = String(r.desc).match(/parcela\s*(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})/i) || String(r.desc).match(/\s(\d{1,2})\/(\d{1,2})\s*$/);
+      var rawDesc = String(r.desc).replace(/\s*-?\s*parcela\s*\d{1,2}\s*(?:\/|de)\s*\d{1,2}/i, '').replace(/\s\d{1,2}\/\d{1,2}\s*$/, '');
+      var desc = cleanDesc(rawDesc);
       var person = /pix|transferencia|ted|doc/.test(full) && !/compra/.test(full);
+      var extra = {};
+      if (parsed.kind === 'card') extra.credit = true;
+      if (pm && +pm[2] > 1 && +pm[1] <= +pm[2]) extra.parcel = { k: +pm[1], n: +pm[2] };
       out.push({
         type: type,
         amount: Math.round(Math.abs(r.amount) * 100) / 100,
@@ -167,8 +172,12 @@
         bank: parsed.bank || 'Extrato',
         source: 'import',
         importId: r.id ? 'ofx:' + r.id : 'csv:' + r.date + ':' + r.amount + ':' + P.norm(r.desc).slice(0, 40),
-        raw: String(r.desc).slice(0, 200)
+        raw: String(r.desc).slice(0, 200),
+        credit: extra.credit,
+        parcel: extra.parcel
       });
+      if (!extra.credit) delete out[out.length - 1].credit;
+      if (!extra.parcel) delete out[out.length - 1].parcel;
     });
     return { transactions: out, skipped: skipped };
   }

@@ -14,6 +14,7 @@
     <div class="brand"><span class="logo"></span><span>Controle<br><b>de Gastos</b></span></div>
     <button class="tab active" data-go="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>Início</span></button>
     <button class="tab" data-go="list"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Lançamentos</span></button>
+    <button class="tab" data-go="cards"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg><span>Cartões</span></button>
     <button class="tab" data-go="reports"><svg viewBox="0 0 24 24"><path d="M12 3v9h9"/><path d="M20.5 15A9 9 0 1 1 9 3.5"/></svg><span>Relatórios</span></button>
     <button class="tab" data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Ajustes</span></button>
   </nav>
@@ -38,6 +39,7 @@
         <div class="grid">
           <div id="setupCard" class="span2"></div>
           <div id="emptyImport" class="span2"></div>
+          <div class="card span2" id="homeCards"></div>
           <div class="card" id="budgetCard"></div>
           <div class="card span-row2">
             <div class="card-h"><h2>Gastos por categoria</h2><button class="link" data-go="reports">Detalhes</button></div>
@@ -62,11 +64,18 @@
             </div>
             <select id="fltCat" aria-label="Filtrar por categoria"></select>
             <select id="fltMerchant" aria-label="Filtrar por estabelecimento"></select>
+            <select id="fltPay" aria-label="Filtrar por forma de pagamento"></select>
             <button class="link" id="clearFilters">Limpar filtros</button>
           </div>
           <div class="filter-sum" id="filterSum"></div>
         </div>
         <div id="fullList"></div>
+      </section>
+
+      <!-- CARTÕES -->
+      <section class="view" id="view-cards">
+        <div class="cc-strip" id="ccStrip"></div>
+        <div id="ccDetail"></div>
       </section>
 
       <!-- RELATÓRIOS -->
@@ -184,6 +193,10 @@
     <div class="field-l">Categoria</div>
     <div class="cat-grid" id="fCatGrid"></div>
     <label class="check" id="ruleWrap"><input type="checkbox" id="fRule" checked> <span id="ruleText">Sempre usar esta categoria para este estabelecimento</span></label>
+    <div class="row2" id="payRow">
+      <label>Pagamento<select id="fPay"></select></label>
+      <label id="instWrap">Parcelas<select id="fInst"></select></label>
+    </div>
     <label>Data<input type="date" id="fDate" required></label>
     <p class="raw" id="fRaw"></p>
     <div class="sheet-actions">
@@ -199,6 +212,7 @@
     <div class="grab"></div>
     <h2>Importar extrato</h2>
     <div id="importPreview"></div>
+    <label>Este arquivo é de qual cartão?<select id="impCard"></select></label>
     <label class="check"><input type="checkbox" id="impSkipBills" checked> Ignorar pagamento de fatura e aplicações/resgates (evita contar em dobro)</label>
     <label class="check"><input type="checkbox" id="impInvert"> Inverter gastos e entradas (use se ficou trocado)</label>
     <div class="sheet-actions">
@@ -208,11 +222,38 @@
   </div>
 </div>
 
+<!-- Cartão de crédito -->
+<div class="sheet-bg top-sheet" id="cardBg">
+  <form class="sheet" id="cardForm" autocomplete="off">
+    <div class="grab"></div>
+    <h2 id="cardTitle">Novo cartão</h2>
+    <div class="cc-preview" id="cardPreview"></div>
+    <label>Nome do cartão<input type="text" id="cName" placeholder="Ex.: Nubank Roxinho" maxlength="30" required></label>
+    <div class="row2">
+      <label>Banco<select id="cBank"></select></label>
+      <label>Final (4 dígitos)<input type="text" id="cLast4" inputmode="numeric" maxlength="4" placeholder="1234"></label>
+    </div>
+    <label>Limite total<input type="text" id="cLimit" inputmode="decimal" placeholder="Ex.: 5.000,00" required></label>
+    <div class="row2">
+      <label>Dia do fechamento<input type="number" id="cClose" min="1" max="31" placeholder="3" required></label>
+      <label>Dia do vencimento<input type="number" id="cDue" min="1" max="31" placeholder="10" required></label>
+    </div>
+    <div class="field-l">Cor</div>
+    <div class="swatches" id="cColors"></div>
+    <p class="muted" style="margin-top:10px">O final do cartão ajuda a separar as compras quando você tem mais de um cartão no mesmo banco.</p>
+    <div class="sheet-actions">
+      <button type="button" class="btn danger" id="cDel">Excluir</button>
+      <button type="submit" class="btn">Salvar cartão</button>
+    </div>
+  </form>
+</div>
+
 <div class="tooltip" id="tooltip" role="status"></div>
 <div class="toast" id="toast"></div>
 
 <script src="parser.js"></script>
 <script src="importer.js"></script>
+<script src="cards.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

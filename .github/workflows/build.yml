@@ -25,7 +25,7 @@ jobs:
           node-version: 20
 
       - name: Testar reconhecimento de notificações
-        run: node tests/parser.test.js && node tests/importer.test.js
+        run: node tests/parser.test.js && node tests/importer.test.js && node tests/cards.test.js
 
       - uses: actions/setup-java@v4
         with:
