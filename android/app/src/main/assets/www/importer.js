@@ -25,8 +25,11 @@
     var bank = ofxTag(text, 'ORG') || '';
     var isCard = /<CCSTMTRS>/i.test(text);
     var blocks = text.split(/<STMTTRN>/i).slice(1);
+    var lb = text.match(/<LEDGERBAL>[\s\S]*?<BALAMT>([^<\r\n]+)[\s\S]*?<DTASOF>([^<\r\n]+)/i);
+    var bal = lb && !isCard ? { value: parseFloat(lb[1].trim().replace(',', '.')), date: ofxDate(lb[2].trim()) } : null;
     return {
       kind: isCard ? 'card' : 'account',
+      balance: bal && isFinite(bal.value) && isFinite(bal.date) ? bal : null,
       bank: bank,
       rows: blocks.map(function (b) {
         b = b.split(/<\/STMTTRN>/i)[0];
@@ -108,6 +111,7 @@
     var cDesc = findCol(H, [/descri/, /^title$|titulo/, /estabelecimento/, /historico/, /memo|nome/, /lancamento$/], used);
     var cHist = findCol(H, [/historico/, /^tipo/, /lancamento$/], used.concat([cDesc]));
     var cType = findCol(H, [/^d\/c$|^c\/d$|debito.?credito|natureza/], used);
+    var cBal = findCol(H, [/^saldo$/, /^saldo/], used.concat([cDesc, cHist]));
     var isNubankCard = H.indexOf('title') >= 0 && H.indexOf('amount') >= 0;
     var rows = [];
     for (var r = hIdx + 1; r < lines.length; r++) {
@@ -116,29 +120,57 @@
       if (!isFinite(date) || !isFinite(amount) || amount === 0) continue;
       if (cType >= 0 && /^d/i.test(c[cType] || '') && amount > 0) amount = -amount;
       var desc = (c[cDesc] || '').trim(), hist = cHist >= 0 ? (c[cHist] || '').trim() : '';
-      rows.push({ date: date, amount: amount, desc: hist && desc ? hist + ' - ' + desc : (desc || hist), id: '' });
+      var row = { date: date, amount: amount, desc: hist && desc ? hist + ' - ' + desc : (desc || hist), id: '' };
+      if (cBal >= 0) { var b = csvAmount(c[cBal] || ''); if (isFinite(b)) row.balance = b; }
+      rows.push(row);
     }
     var neg = rows.filter(function (x) { return x.amount < 0; }).length;
     // Fatura de cartão: compras vêm positivas. Extrato de conta: gastos vêm negativos.
     var kind = isNubankCard || (rows.length && neg / rows.length < 0.2) ? 'card' : 'account';
-    return { kind: kind, bank: '', rows: rows };
+    return { kind: kind, bank: '', rows: rows, balance: kind === 'account' ? csvBalance(lines.slice(0, hIdx), rows, sep) : null };
+  }
+  /** Saldo final da conta: linha "Saldo" antes do cabeçalho, ou a coluna Saldo do lançamento mais recente. */
+  function csvBalance(pre, rows, sep) {
+    if (!rows.length) return null;
+    var maxD = Math.max.apply(null, rows.map(function (r) { return r.date; }));
+    var fromHeader = null;
+    pre.forEach(function (l) {
+      var c = splitCSVLine(l, sep);
+      if (c.length >= 2 && /^saldo/.test(P.norm(c[0]))) { var v = csvAmount(c[1]); if (isFinite(v)) fromHeader = v; }
+    });
+    if (fromHeader != null) return { value: fromHeader, date: maxD };
+    var withBal = rows.filter(function (r) { return r.balance != null && r.date === maxD; });
+    if (!withBal.length) return null;
+    var desc = rows[0].date >= rows[rows.length - 1].date; // arquivo do mais novo para o mais antigo?
+    return { value: (desc ? withBal[0] : withBal[withBal.length - 1]).balance, date: maxD };
   }
 
   /* ---------------- Interpretação ---------------- */
   var BILL_RE = /pagamento (de |da )?fatura|fatura (paga|cartao)|pagamento recebido|pgto fatura|pag fatura|pagto cartao|pagamento cartao/;
   var INVEST_RE = /aplicacao|resgate|rdb|cdb|poupanca|investimento|tesouro|caixinha|guardad/;
-  var PREFIX_RE = /^(compra (no |com )?(cartao de )?(debito|credito)( via nupay)?|compra|pix enviado|pix recebido|transferencia (enviada|recebida)( pelo pix)?|transferencia (pix )?(enviada|recebida)|pagamento (de boleto )?(efetuado|realizado)?|pagamento|pix (enviado|recebido) para|debito automatico|deb\.? autom\.?|pix|ted|doc|compra internacional|saque)\s*[-:]?\s*/i;
+  var PREFIX_RE = /^(pix (enviado|recebido) devolvido|compra (no |com )?(cartao de )?(debito|credito)( via nupay)?|compra|pix enviado|pix recebido|transferencia (enviada|recebida)( pelo pix)?|transferencia (pix )?(enviada|recebida)|pagamento (de boleto )?(efetuado|realizado)?|pagamento|pix (enviado|recebido) para|debito automatico|deb\.? autom\.?|pix|ted|doc|compra internacional|saque)\s*[-:]?\s*/i;
 
+  // Prefixos de maquininhas/intermediadores: "MP *LOJA", "PG *LOJA", "DL*99"...
+  var MERCHANT_PREFIX = /^(mp|pg|pag|pagseguro|dl|ec|ifd|sumup|pp|stone|ton|mercpago|zp|cielo|pagbank)\s*\*\s*/i;
+  /**
+   * Compras no cartão vêm com nome em largura fixa: 22 letras de nome, 13 de cidade e o país.
+   * "Primos Barbearia Ltda Palmas       Bra" -> "Primos Barbearia Ltda"
+   */
+  function stripLocation(s) {
+    if (s.length >= 34 && /\s{2,}[A-Za-z]{2,3}\s*$/.test(s)) return s.slice(0, 22).trim();
+    return s.replace(/\s{2,}\S.*\s{2,}[A-Za-z]{2,3}\s*$/, '').trim();
+  }
   function cleanDesc(raw) {
-    var s = String(raw || '').replace(/\s+/g, ' ').trim();
-    var parts = s.split(/\s+-\s+/);
-    var first = P.norm(parts[0]);
+    var parts = String(raw || '').trim().split(/\s+-\s+/);
+    var first = P.norm(parts[0]).replace(/\s+/g, ' ').trim();
+    var s;
     // Se a primeira parte é só o tipo da operação, o nome vem depois
     if (parts.length > 1 && PREFIX_RE.test(first) && first.replace(PREFIX_RE, '').trim() === '') s = parts[1];
     else s = parts[0].replace(PREFIX_RE, '') || parts[0];
+    s = stripLocation(s.trim()).replace(MERCHANT_PREFIX, '').replace(/^\d{6,}\s*/, '').replace(/\s+/g, ' ');
     s = s.replace(/\s*\*\s*/g, ' ').replace(/[•*]{2,}.*$/, '').replace(/\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/g, '').replace(/(\s+\d+)+$/, '').trim();
     if (s.length > 40) s = s.slice(0, 40).trim();
-    if (s && s === s.toUpperCase() && /[A-Z]/.test(s)) s = s.toLowerCase().replace(/(^|[\s\-\/.])([a-zà-ú])/g, function (m, a, b) { return a + b.toUpperCase(); });
+    if (s && (s === s.toUpperCase() || s === s.toLowerCase()) && /[A-Za-z]/.test(s)) s = s.toLowerCase().replace(/(^|[\s\-\/.])([a-zà-ú])/g, function (m, a, b) { return a + b.toUpperCase(); });
     return s || 'Sem descrição';
   }
 
@@ -146,11 +178,35 @@
    * Converte o resultado bruto em lançamentos.
    * opts: { invert, skipBills, rules }
    */
+  /**
+   * Pix devolvido: se acharmos o lançamento original (mesmo valor, sinal oposto, mesma pessoa/empresa),
+   * os dois se anulam e nenhum entra. Sem o original (devolução parcial), vira estorno.
+   */
+  function pairRefunds(rows) {
+    var cancel = {};
+    rows.forEach(function (r, i) {
+      if (!/devolvid/.test(P.norm(r.desc))) return;
+      var who = P.merchantKey(cleanDesc(r.desc)), best = -1, bestGap = Infinity;
+      rows.forEach(function (o, j) {
+        if (j === i || cancel[j] || /devolvid/.test(P.norm(o.desc))) return;
+        if (Math.abs(o.amount + r.amount) > 0.005) return;
+        if (P.merchantKey(cleanDesc(o.desc)) !== who) return;
+        var gap = r.date - o.date;
+        if (gap < -86400000) return; // o original não pode ser depois da devolução
+        if (Math.abs(gap) < bestGap) { bestGap = Math.abs(gap); best = j; }
+      });
+      if (best >= 0) { cancel[i] = true; cancel[best] = true; }
+    });
+    return cancel;
+  }
+
   function toTransactions(parsed, opts) {
     opts = opts || {};
-    var out = [], skipped = 0;
-    parsed.rows.forEach(function (r) {
+    var out = [], skipped = 0, cancelled = 0;
+    var cancel = pairRefunds(parsed.rows);
+    parsed.rows.forEach(function (r, idx) {
       var full = P.norm(r.desc);
+      if (cancel[idx]) { cancelled++; return; }
       if (opts.skipBills !== false && (BILL_RE.test(full) || INVEST_RE.test(full))) { skipped++; return; }
       var expenseIsPositive = parsed.kind === 'card';
       if (opts.invert) expenseIsPositive = !expenseIsPositive;
@@ -167,7 +223,7 @@
         type: type,
         amount: Math.round(Math.abs(r.amount) * 100) / 100,
         desc: desc,
-        category: P.guessCategory(desc, r.desc, type, opts.rules, person),
+        category: /devolvid/.test(full) && type === 'income' ? 'Estorno' : P.guessCategory(desc, r.desc, type, opts.rules, person),
         date: r.date,
         bank: parsed.bank || 'Extrato',
         source: 'import',
@@ -179,7 +235,7 @@
       if (!extra.credit) delete out[out.length - 1].credit;
       if (!extra.parcel) delete out[out.length - 1].parcel;
     });
-    return { transactions: out, skipped: skipped };
+    return { transactions: out, skipped: skipped, cancelled: cancelled };
   }
 
   function parseFile(text, fileName) {

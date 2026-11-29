@@ -99,6 +99,41 @@ test('Regra aprendida vale para estabelecimento com números diferentes', () => 
   assert.strictEqual(P.guessCategory('UBER TRIP 9876', '', 'expense', {}), 'Transporte');
 });
 
+test('Extrato Inter: Pix devolvido se anula, nomes limpos, saldo e categorias', () => {
+  const csv = ` Extrato Conta Corrente
+Conta ;123
+Período ;01/10/2026 a 29/11/2026
+Saldo ;73,53
+
+Data Lançamento;Histórico;Descrição;Valor;Saldo
+28/11/2026;Compra no débito;Primos Barbearia Ltda Palmas       Bra;-50,00;73,53
+14/11/2026;Compra no débito;Mp *dgustagrill       Palmas       Bra;-132,00;1.200,84
+13/11/2026;Pix enviado ;Energisa Tocantins;-189,49;1.332,84
+18/11/2026;Compra no débito;21803997marcia        Palmas       Bra;-22,00;719,90
+14/11/2026;Pix enviado ;99 Food Ltda;-45,69;1.155,15
+29/10/2026;Pix enviado ;99 Tecnologia Ltda;-14,90;3,49
+17/10/2026;Pix enviado devolvido;99 Tecnologia Ltda;0,95;466,19
+12/10/2026;Pix enviado ;Pagar Me Pagamentos;-26,08;1.040,29
+12/10/2026;Pix enviado devolvido;Pagar Me Pagamentos;26,08;1.066,37
+07/10/2026;Pix recebido;Shop Fest E Decoracao Ltda;2.213,47;2.203,52
+07/10/2026;Pix recebido devolvido;Shop Fest E Decoracao Ltda;-2.213,47;-9,95
+07/10/2026;Pix recebido;Planeta Festas Service Ltda;2.213,47;2.203,52`;
+  const p = I.parseFile(csv, 'inter.csv');
+  assert.strictEqual(p.balance.value, 73.53);
+  assert.strictEqual(new Date(p.balance.date).getDate(), 28);
+  const r = I.toTransactions(p);
+  assert.strictEqual(r.cancelled, 4, 'dois pares anulados');
+  const by = Object.fromEntries(r.transactions.map(t => [t.desc + (t.category === 'Estorno' ? '#e' : ''), t]));
+  assert.strictEqual(by['Primos Barbearia Ltda'].category, 'Cuidados pessoais');
+  assert.strictEqual(by['Dgustagrill'].category, 'Alimentação');
+  assert.strictEqual(by['Energisa Tocantins'].category, 'Contas');
+  assert.strictEqual(by['Marcia'].amount, 22);
+  assert.strictEqual(by['99 Food Ltda'].category, 'Alimentação');
+  assert.strictEqual(by['99 Tecnologia Ltda'].category, 'Transporte');
+  assert.deepStrictEqual([by['99 Tecnologia Ltda#e'].type, by['99 Tecnologia Ltda#e'].amount], ['income', 0.95]);
+  assert.ok(by['Planeta Festas Service Ltda'] && !by['Shop Fest E Decoracao Ltda'] && !by['Pagar Me Pagamentos']);
+});
+
 test('Arquivo sem colunas reconhecíveis dá erro claro', () => {
   assert.throws(() => I.parseFile('a,b\n1,2', 'x.csv'), /colunas/);
 });

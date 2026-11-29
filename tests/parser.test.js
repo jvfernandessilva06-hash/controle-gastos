@@ -21,6 +21,8 @@ const cases = [
   ['com.nu.production', 'Compra aprovada', 'Compra de R$ 39,90 APROVADA em NETFLIX.COM para o cartão com final 1234.', 'expense', 39.9, 'Netflix', 'Assinaturas'],
   ['com.nu.production', 'Estorno', 'Estorno de R$ 25,90 de AMAZON recebido.', 'income', 25.9, 'Amazon', 'Estorno'],
   ['com.mercadopago.wallet', 'Mercado Pago', 'Pagamento de R$ 45 aprovado em DROGASIL', 'expense', 45, 'Drogasil', 'Saúde'],
+  ['br.com.intermedium', 'Compra aprovada', 'Compra no crédito de R$ 9,80 aprovada em 99 MOTO no cartão final 4269.', 'expense', 9.8, '99 Moto', 'Transporte'],
+  ['br.com.intermedium', 'Compra aprovada', 'Compra de R$ 12,40 aprovada em DL*99 TECNOLOGIA no cartão final 1646.', 'expense', 12.4, 'Dl 99 Tecnologia', 'Transporte'],
 ];
 
 let fail = 0;

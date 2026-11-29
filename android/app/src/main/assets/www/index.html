@@ -25,12 +25,13 @@
     <section class="view active" id="view-home">
       <div class="monthbar"></div>
       <div class="hero stg">
-        <small>Saldo do mês</small>
+        <small>Resultado do mês</small>
         <strong id="balance">R$ 0,00</strong>
         <div class="hero-row">
           <span><i class="dot-in"></i>Entradas <b id="totalIn">R$ 0,00</b></span>
           <span><i class="dot-out"></i>Gastos <b id="totalOut">R$ 0,00</b></span>
         </div>
+        <button class="acct" id="acctBal"></button>
         <div id="budgetLine"></div>
       </div>
       <div id="setupCard"></div>
@@ -81,6 +82,7 @@
       <div class="grid">
         <div class="card stg"><div class="card-h"><h2>Distribuição</h2></div><div id="repDonut"></div></div>
         <div class="card stg"><div class="card-h"><h2>Gastos por dia</h2><span class="muted-s" id="dailyAvg"></span></div><div id="dailyChart"></div></div>
+        <div class="card stg span2"><div class="card-h"><h2>Débito/Pix × Crédito</h2></div><div class="table-wrap" id="payTable"></div></div>
         <div class="card stg span2"><div class="card-h"><h2>Por categoria</h2></div><div class="table-wrap" id="catTable"></div></div>
         <div class="card stg span2"><div class="card-h"><h2>Estabelecimentos</h2></div><div class="table-wrap" id="merchantTable"></div></div>
         <div class="card stg span2"><div class="card-h"><h2>Entradas</h2></div><div class="table-wrap" id="incomeTable"></div></div>
@@ -117,6 +119,7 @@
       <select id="fPay" aria-label="Pagamento"></select>
     </div>
     <select id="fInst" aria-label="Parcelas"></select>
+    <label class="check"><input type="checkbox" id="fExcl"> Não contar nos totais <span class="muted-s">(dinheiro que só passou, transferência entre suas contas)</span></label>
     <p class="raw" id="fRaw"></p>
     <div class="sheet-actions">
       <button type="button" class="btn danger" id="delBtn">Excluir</button>
@@ -174,7 +177,7 @@
     <input type="text" id="cName" placeholder="Nome do cartão" maxlength="30" required>
     <div class="row2">
       <select id="cBank" aria-label="Banco"></select>
-      <input type="text" id="cLast4" inputmode="numeric" maxlength="4" placeholder="Final (1234)">
+      <input type="text" id="cLast4" inputmode="numeric" maxlength="24" placeholder="Finais (1646, 4269)">
     </div>
     <input type="text" id="cLimit" inputmode="decimal" placeholder="Limite (ex.: 5.000,00)" required>
     <div class="row2">

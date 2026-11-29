@@ -357,3 +357,9 @@ label.mini { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Saldo em conta e lançamentos fora dos totais */
+.acct { margin: 14px auto 0; display: inline-flex; align-items: center; gap: 8px; background: var(--surface); border-radius: 99px; padding: 8px 14px; font-size: 13px; color: var(--muted); }
+.acct b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.acct:active { transform: scale(.97); }
+.tx.excl { opacity: .5; }

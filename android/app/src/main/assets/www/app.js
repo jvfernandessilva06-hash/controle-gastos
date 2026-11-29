@@ -101,6 +101,19 @@
   function sameMonth(ts, d) { var x = new Date(ts); return x.getFullYear() === d.getFullYear() && x.getMonth() === d.getMonth(); }
   function sameDay(a, b) { return new Date(a).toDateString() === new Date(b).toDateString(); }
   function monthTx() { return state.transactions.filter(function (t) { return sameMonth(t.date, cursor); }); }
+  /** Só o que conta nos totais (o usuário pode marcar um lançamento como "não contar"). */
+  function counted(txs) { return txs.filter(function (t) { return !t.excluded; }); }
+  /** Saldo em conta: último saldo do extrato + o que entrou/saiu da conta depois dele (cartão de crédito não mexe na conta). */
+  function accountBalance() {
+    if (!state.balance) return null;
+    var end = new Date(state.balance.date); end.setHours(23, 59, 59, 999);
+    var v = state.balance.value;
+    state.transactions.forEach(function (t) {
+      if (t.card || t.credit || t.date <= end.getTime()) return;
+      v += t.type === 'income' ? t.amount : -t.amount;
+    });
+    return Math.round(v * 100) / 100;
+  }
   function toInputDate(ts) { var d = new Date(ts); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
   function fromInputDate(s, keepTs) {
     var p = s.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2]);
@@ -341,11 +354,11 @@
   }
   function render() {
     renderMonthbars();
-    var txs = monthTx(), inc = 0, out = 0;
+    var all = monthTx(), txs = counted(all), inc = 0, out = 0;
     txs.forEach(function (t) { if (t.type === 'income') inc += t.amount; else out += t.amount; });
     hideTip();
-    if (view === 'home') renderHome(txs, inc, out);
-    if (view === 'list') renderList(txs);
+    if (view === 'home') renderHome(txs, inc, out, all);
+    if (view === 'list') renderList(all);
     if (view === 'cards') renderCards();
     if (view === 'reports') renderReports(txs, out, inc);
     if (view === 'settings') renderSettings();
@@ -398,7 +411,9 @@
   }
 
   /* ---------- Início ---------- */
-  function renderHome(txs, inc, out) {
+  function renderHome(txs, inc, out, all) {
+    var bal = accountBalance();
+    $('acctBal').innerHTML = bal == null ? 'Informar saldo da conta' : 'Na conta <b' + (bal < 0 ? ' style="color:var(--out)"' : '') + '>' + money(bal) + '</b>';
     $('totalIn').textContent = money(inc);
     $('totalOut').textContent = money(out);
     $('balance').textContent = money(inc - out);
@@ -429,15 +444,15 @@
     $$('.home-cc', hc).forEach(function (r) { r.onclick = function () { selCard = r.dataset.card; invKey = null; go('cards'); }; });
 
     renderDonut($('homeDonut'), txs, 5);
-    var recent = txs.slice().sort(function (a, b) { return b.date - a.date; }).slice(0, 5);
+    var recent = all.slice().sort(function (a, b) { return b.date - a.date; }).slice(0, 5);
     $('recentList').innerHTML = recent.length ? recent.map(txRow).join('') : '<div class="empty">Nada lançado neste mês.</div>';
     bindRows($('recentList'));
   }
 
   function txRow(t) {
     var d = new Date(t.date), cc = t.card && cardById(t.card);
-    var sub = esc(t.category) + ' · ' + dm(d) + (cc ? ' · ' + esc(cc.name) + (t.installments > 1 ? ' ' + t.installments + 'x' : '') : '');
-    return '<div class="tx" data-id="' + t.id + '">' + catIco(t.category, t.type) +
+    var sub = esc(t.category) + ' · ' + dm(d) + (cc ? ' · ' + esc(cc.name) + (t.installments > 1 ? ' ' + t.installments + 'x' : '') : '') + (t.excluded ? ' · fora dos totais' : '');
+    return '<div class="tx' + (t.excluded ? ' excl' : '') + '" data-id="' + t.id + '">' + catIco(t.category, t.type) +
       '<div class="mid"><div class="d">' + esc(t.desc || t.category) + '</div><div class="s">' + sub + '</div></div>' +
       '<div class="amt ' + (t.type === 'income' ? 'in' : '') + '">' + (t.type === 'income' ? '+ ' : '') + money(t.amount) + '</div></div>';
   }
@@ -486,7 +501,7 @@
       return true;
     }).sort(function (a, b) { return b.date - a.date; });
     var sOut = 0, sIn = 0, active = n || q || filters.type !== 'all';
-    list.forEach(function (t) { if (t.type === 'income') sIn += t.amount; else sOut += t.amount; });
+    counted(list).forEach(function (t) { if (t.type === 'income') sIn += t.amount; else sOut += t.amount; });
     $('clearFilters').style.display = active ? '' : 'none';
     $('filterSum').innerHTML = active ? '<b>' + list.length + '</b> lançamentos' + (sOut ? ' · gastos <b>' + money(sOut) + '</b>' : '') + (sIn ? ' · entradas <b>' + money(sIn) + '</b>' : '') : '';
     if (!list.length) { $('fullList').innerHTML = '<div class="empty">Nada encontrado.</div>'; return; }
@@ -514,6 +529,23 @@
   function renderReports(txs, out, inc) {
     renderDonut($('repDonut'), txs);
     renderDaily(txs);
+    // Débito/Pix × Crédito
+    var pay = { account: { label: 'Conta (débito/Pix)', n: 0, v: 0, icon: 'bank', color: '#14B8A6' } };
+    txs.forEach(function (t) {
+      if (t.type !== 'expense') return;
+      var k = t.card && cardById(t.card) ? t.card : (t.credit ? 'credit' : 'account');
+      if (!pay[k]) {
+        var cc = cardById(k);
+        pay[k] = { label: cc ? 'Crédito · ' + cc.name : 'Crédito (sem cartão)', n: 0, v: 0, icon: 'card', color: cc ? cc.color : '#6B7280' };
+      }
+      pay[k].n++; pay[k].v += t.amount;
+    });
+    var pk = Object.keys(pay).filter(function (k) { return pay[k].n; }).sort(function (a, b) { return pay[b].v - pay[a].v; });
+    $('payTable').innerHTML = pk.length ? table(pk.map(function (k) {
+      var o = pay[k];
+      return '<tr data-pay="' + (k === 'credit' ? '' : k) + '"><td><div class="name">' + ci(o.icon, o.color, 'sm') + '<span>' + esc(o.label) + '</span></div></td><td class="r">' + o.n + '</td><td class="r">' + money(o.v) + '</td><td class="r">' + pctStr(o.v, out) + '</td></tr>';
+    }).join(''), '<th>Forma</th><th class="r">Qtd</th><th class="r">Total</th><th class="r">%</th>') : '<div class="empty">Sem gastos.</div>';
+    $$('#payTable tbody tr').forEach(function (tr) { tr.onclick = function () { if (tr.dataset.pay) openList({ type: 'expense', pay: tr.dataset.pay }); }; });
     var by = {};
     txs.forEach(function (t) { if (t.type !== 'expense') return; var o = by[t.category] || (by[t.category] = { n: 0, v: 0 }); o.n++; o.v += t.amount; });
     var rows = Object.keys(by).sort(function (a, b) { return by[b].v - by[a].v; });
@@ -576,7 +608,7 @@
     var u = C.usage(c, state.transactions), tag = opts.tag || 'button';
     return '<' + tag + ' class="cc' + (opts.sel ? ' sel' : '') + '" data-card="' + c.id + '" style="background:linear-gradient(135deg,' + c.color + ' 0%,' + c.color + 'CC 45%,#0B0D10 140%)">' +
       '<div><div class="cc-bank">' + esc(c.bank || 'Cartão') + '</div><div class="cc-name">' + esc(c.name || 'Meu cartão') + '</div></div>' +
-      '<div class="cc-num">•••• ' + esc(c.last4 || '••••') + '</div>' +
+      '<div class="cc-num">•••• ' + esc((c.last4 || '••••').split(', ').join(' · ')) + '</div>' +
       '<div class="cc-bottom"><div><small>Disponível</small><b>' + money(u.available) + '</b></div><div style="text-align:right"><small>Limite</small><b>' + money(c.limit) + '</b></div></div></' + tag + '>';
   }
   function renderCards() {
@@ -637,7 +669,7 @@
   /* ---------- Cadastro de cartão ---------- */
   var editingCard = null, cardAfter = null, cardColor = CARD_COLORS[0];
   function cardFromForm() {
-    return { name: $('cName').value.trim(), bank: $('cBank').value, last4: $('cLast4').value.replace(/\D/g, '').slice(0, 4),
+    return { name: $('cName').value.trim(), bank: $('cBank').value, last4: ($('cLast4').value.match(/\d{4}/g) || []).join(', '),
       limit: P.parseBRL($('cLimit').value) || 0, closeDay: +$('cClose').value || 0, dueDay: +$('cDue').value || 0, color: cardColor };
   }
   function updateCardPreview() {
@@ -874,6 +906,7 @@
           if (!confirm('Remover os ' + im.count + ' lançamentos de "' + im.file + '"?')) return;
           state.transactions = state.transactions.filter(function (t) { return t.batch !== im.id; });
           state.imports = state.imports.filter(function (x) { return x !== im; });
+          if (state.balance && state.balance.batch === im.id) delete state.balance;
           save(); refreshPages(); toast('Importação desfeita');
         };
       });
@@ -967,6 +1000,7 @@
     $('fPay').value = tx && tx.card && cardById(tx.card) ? tx.card : '';
     $('fInst').innerHTML = '<option value="1">À vista</option>' + Array.apply(null, Array(23)).map(function (_, i) { return '<option value="' + (i + 2) + '">' + (i + 2) + 'x</option>'; }).join('');
     $('fInst').value = String((tx && tx.installments) || 1);
+    $('fExcl').checked = !!(tx && tx.excluded);
     renderCatGrid(); updateRuleText(); updatePayRow();
     $('txForm').dataset.fromIgnored = prefill.fromIgnored || '';
     showSheet('sheetBg');
@@ -983,7 +1017,8 @@
     e.preventDefault();
     var amount = P.parseBRL($('fAmount').value.replace(/R\$\s?/, ''));
     if (!(amount > 0)) { toast('Informe um valor válido'); return; }
-    var data = { type: formType, amount: Math.round(amount * 100) / 100, desc: $('fDesc').value.trim(), category: sheetCat, date: fromInputDate($('fDate').value, editing ? editing.date : null) };
+    var data = { type: formType, amount: Math.round(amount * 100) / 100, desc: $('fDesc').value.trim(), category: sheetCat, date: fromInputDate($('fDate').value, editing ? editing.date : null), excluded: $('fExcl').checked };
+    if (!data.excluded) { delete data.excluded; if (editing) delete editing.excluded; }
     var learn = $('ruleWrap').style.display !== 'none' && $('fRule').checked && data.desc;
     var payCard = $('fPay').value, inst = payCard && formType === 'expense' ? +$('fInst').value || 1 : 1, msg;
     if (editing) {
@@ -1017,6 +1052,16 @@
     save(); hideSheet('sheetBg', function () { editing = null; render(); toast('Lançamento excluído'); });
   });
   $('addBtn').onclick = function () { openTx(null); };
+  $('acctBal').onclick = function () {
+    var cur = accountBalance();
+    var v = prompt('Quanto tem na sua conta agora? (o app atualiza sozinho com os próximos lançamentos)', cur == null ? '' : cur.toFixed(2).replace('.', ','));
+    if (v == null) return;
+    if (!v.trim()) { delete state.balance; save(); render(); toast('Saldo da conta removido'); return; }
+    var n = P.parseBRL(v.replace(/R\$\s?/, '')), neg = /^\s*-/.test(v);
+    if (!isFinite(n)) { toast('Valor inválido'); return; }
+    state.balance = { value: neg ? -n : n, date: Date.now(), at: Date.now() };
+    save(); render(); toast('Saldo da conta atualizado');
+  };
 
   /* ================= Importação de extrato ================= */
   var pendingImport = null;
@@ -1080,7 +1125,7 @@
       if (match) { used[match.id] = true; dups++; return; }
       fresh.push(t);
     });
-    return { fresh: fresh, dups: dups, skipped: res.skipped };
+    return { fresh: fresh, dups: dups, skipped: res.skipped, cancelled: res.cancelled || 0 };
   }
   function renderImportPreview() {
     var c = computeImport(), p = pendingImport.parsed, out = 0, inc = 0, nOut = 0, nIn = 0;
@@ -1088,7 +1133,9 @@
     var sample = c.fresh.slice().sort(function (a, b) { return b.date - a.date; }).slice(0, 30).map(function (t) { return txRow(Object.assign({}, t, { id: '' })); }).join('');
     $('importPreview').innerHTML = '<p class="muted" style="text-align:center;margin:0">' + esc(pendingImport.file) + ' · ' + p.format + (p.kind === 'card' ? ' · parece fatura de cartão' : '') + '</p>' +
       '<div class="imp-stats"><div><small>Gastos novos</small><b class="out">' + nOut + ' · ' + money(out) + '</b></div><div><small>Entradas novas</small><b class="in">' + nIn + ' · ' + money(inc) + '</b></div>' +
-      '<div><small>Já existiam</small><b>' + c.dups + '</b></div><div><small>Ignorados</small><b>' + c.skipped + '</b></div></div>' +
+      '<div><small>Já existiam</small><b>' + c.dups + '</b></div><div><small>Ignorados</small><b>' + (c.skipped + c.cancelled) + '</b></div></div>' +
+      (c.cancelled ? '<p class="muted" style="margin:0">' + c.cancelled / 2 + ' Pix devolvido(s) anulado(s) com o lançamento original.</p>' : '') +
+      (p.balance && !$('impCard').value ? '<p class="muted" style="margin:0">Saldo da conta em ' + dm(new Date(p.balance.date)) + ': <b style="color:var(--ink)">' + money(p.balance.value) + '</b></p>' : '') +
       (sample ? '<div class="imp-list">' + sample + '</div>' : '<div class="empty">Nada novo para importar.</div>');
     $('impConfirm').textContent = c.fresh.length ? 'Importar ' + c.fresh.length : 'Fechar';
   }
@@ -1100,8 +1147,13 @@
   $('impConfirm').onclick = function () {
     if (!pendingImport) return;
     var c = computeImport();
-    if (!c.fresh.length) { closeImport(); return; }
+    var pb = pendingImport.parsed.balance;
     var batch = uid(), latest = 0;
+    if (pb && !$('impCard').value && (!state.balance || pb.date >= state.balance.date)) {
+      state.balance = { value: pb.value, date: pb.date, at: Date.now(), batch: batch };
+      save();
+    }
+    if (!c.fresh.length) { render(); closeImport(); return; }
     c.fresh.forEach(function (t) { t.id = uid(); t.batch = batch; state.transactions.push(t); latest = Math.max(latest, t.date); });
     state.imports.push({ id: batch, file: pendingImport.file, at: Date.now(), count: c.fresh.length });
     save();

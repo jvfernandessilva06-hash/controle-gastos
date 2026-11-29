@@ -59,6 +59,8 @@ test('Escolher cartão pelo final ou pelo banco', () => {
   assert.strictEqual(C.matchCard(cards, { last4: '9999', bank: 'Nubank' }).id, 'c2');
   assert.strictEqual(C.matchCard(cards, { bank: 'Nubank' }).id, 'c1');
   assert.strictEqual(C.matchCard(cards, { bank: 'Itaú' }), null);
+  const multi = [{ id: 'i', bank: 'Inter', last4: '1646, 4269' }, { id: 'x', bank: 'Inter', last4: '5555' }];
+  assert.strictEqual(C.matchCard(multi, { last4: '4269', bank: 'Inter' }).id, 'i');
 });
 
 function notif(pkg, text) { return P.parseNotification({ pkg, app: pkg, title: '', text, time: 0 }); }

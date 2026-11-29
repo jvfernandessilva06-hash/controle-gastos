@@ -15,31 +15,40 @@
     { name: 'Santander', match: function (p) { return p.indexOf('com.santander') === 0 || p.indexOf('br.com.santander') === 0; } }
   ];
 
-  var EXPENSE_CATEGORIES = ['Alimentação', 'Mercado', 'Transporte', 'Combustível', 'Saúde', 'Contas', 'Assinaturas',
-    'Compras', 'Lazer', 'Educação', 'Pix/Transferência', 'Outros'];
+  var EXPENSE_CATEGORIES = ['Alimentação', 'Mercado', 'Transporte', 'Combustível', 'Casa', 'Saúde', 'Contas', 'Assinaturas',
+    'Compras', 'Lazer', 'Educação', 'Cuidados pessoais', 'Pets', 'Viagem', 'Pix/Transferência', 'Outros'];
   var INCOME_CATEGORIES = ['Salário', 'Pix/Transferência', 'Estorno', 'Rendimentos', 'Outros'];
 
   var CATEGORY_KEYWORDS = [
     ['Combustível', ['posto', 'shell', 'ipiranga', 'petrobras', 'br mania', 'combustivel', 'gasolina', 'auto posto']],
     ['Mercado', ['supermercado', 'mercado ', 'mercadinho', 'atacad', 'assai', 'carrefour', 'pao de acucar', 'hortifruti',
       'sacolao', 'extra ', 'dia %', 'big bompreco', 'sams club', 'zaffari', 'savegnago', 'mercearia']],
-    ['Alimentação', ['ifood', 'restaurante', 'lanchonete', 'padaria', 'pizza', 'burger', 'mcdonald', 'mc donald', 'bk ',
-      'cafe', 'cafeteria', 'acai', 'sushi', 'rappi', 'churrasc', 'lanches', 'sorvete', 'doceria', 'bar ', 'bistro',
-      'subway', 'habibs', 'outback', 'starbucks', 'confeitaria', 'pastel']],
-    ['Transporte', ['uber', '99 ', '99app', '99pop', 'taxi', 'metro', 'onibus', 'estacionamento', 'sem parar', 'pedagio',
-      'cabify', 'bilhete unico', 'veloe', 'conectcar', 'latam', 'gol linhas', 'azul linhas', 'buser', 'blablacar']],
+    ['Cuidados pessoais', ['barbearia', 'barber', 'salao', 'cabeleir', 'manicure', 'estetica', 'depilacao', 'boticario',
+      'perfumaria', 'cosmetic', 'sobrancelha']],
+    ['Pets', [' pet ', 'petz', 'pet shop', 'petshop', 'cobasi', 'veterin', 'racao', 'agropet']],
+    ['Alimentação', ['ifood', '99 food', '99food', 'restaurante', 'restaurant', 'lanchonete', 'padaria', 'pizza', 'burger',
+      'hamburg', 'mcdonald', 'mc donald', 'bk ', 'cafe', 'cafeteria', 'acai', 'sushi', 'rappi', 'churrasc', 'grill',
+      'espetinho', 'da carne', 'marmita', 'lanches', 'sorvete', 'doceria', 'bar ', 'bistro', 'subway', 'habibs',
+      'outback', 'starbucks', 'confeitaria', 'pastel', 'delivery']],
+    ['Viagem', ['hotel', 'pousada', 'airbnb', 'booking', 'decolar', '123milhas', 'latam', 'gol linhas', 'azul linhas',
+      'rodoviaria', 'passagem']],
+    ['Transporte', ['uber', '99 ', '99app', '99pop', '99 moto', '99 tecnologia', '99taxi', 'indrive', 'taxi', 'metro',
+      'onibus', 'estacionamento', 'sem parar', 'pedagio', 'cabify', 'bilhete unico', 'veloe', 'conectcar', 'buser', 'blablacar']],
+    ['Casa', ['leroy', 'telhanorte', 'material de constru', 'materiais de constru', 'ferragens', 'tok stok', 'tokstok',
+      'camicado', 'moveis', 'madeireira', 'eletrica', 'utilidades']],
     ['Saúde', ['farmacia', 'drogaria', 'droga', 'raia', 'pacheco', 'pague menos', 'hospital', 'clinica', 'laboratorio',
       'odonto', 'medic', 'unimed', 'hapvida', 'panvel', 'nissei']],
     ['Assinaturas', ['netflix', 'spotify', 'prime video', 'amazon prime', 'disney', 'hbo', 'max.com', 'youtube',
       'apple.com', 'google play', 'google one', 'deezer', 'globoplay', 'paramount', 'crunchyroll', 'chatgpt', 'openai',
       'microsoft', 'icloud', 'claude.ai', 'anthropic']],
-    ['Contas', ['energia', 'enel', 'cemig', 'copel', 'light ', 'sabesp', 'agua', 'saneamento', 'vivo', 'claro', ' tim',
-      'oi fibra', 'internet', 'telecom', 'condominio', 'aluguel', 'gas ', 'comgas', 'iptu', 'ipva', 'detran']],
+    ['Contas', ['energia', 'energisa', 'equatorial', 'enel', 'cemig', 'copel', 'cpfl', 'celesc', 'neoenergia', 'coelba',
+      'cosern', 'celpe', 'light ', 'sabesp', 'saneago', 'sanepar', 'copasa', 'embasa', 'caesb', 'brk ', 'agua', 'saneamento',
+      'vivo', 'claro', ' tim', 'oi fibra', 'internet', 'telecom', 'condominio', 'aluguel', 'gas ', 'comgas', 'iptu', 'ipva', 'detran']],
     ['Compras', ['amazon', 'mercadolivre', 'mercado livre', 'shopee', 'magalu', 'magazine', 'americanas', 'aliexpress',
-      'shein', 'renner', 'riachuelo', 'c&a', 'cea ', 'casas bahia', 'kabum', 'centauro', 'netshoes', 'leroy', 'decathlon',
+      'shein', 'renner', 'riachuelo', 'c&a', 'cea ', 'casas bahia', 'kabum', 'centauro', 'netshoes', 'decathlon',
       'temu', 'zara', 'havan']],
     ['Lazer', ['cinema', 'cinemark', 'ingresso', 'steam', 'playstation', 'xbox', 'nintendo', 'show', 'teatro', 'parque',
-      'sympla', 'eventim', 'clube']],
+      'sympla', 'eventim', 'clube', 'fotograf', 'cabine']],
     ['Educação', ['escola', 'curso', 'faculdade', 'universidade', 'udemy', 'alura', 'livraria', 'colegio', 'papelaria']]
   ];
 
@@ -92,9 +101,9 @@
     var patterns = type === 'income'
       ? [new RegExp('(?:de|enviado por|enviada por|por)\\s+(?!R\\s?\\$)([A-ZÀ-Úa-zà-ú0-9][^.,;!|]{1,60}?)' + stops, 'i')]
       : [
-        new RegExp('\\bem\\s+(?!\\d)(?!sua|seu|conta)([A-ZÀ-Ú0-9*][^.,;!|]{1,60}?)' + stops, 'i'),
+        new RegExp('\\bem\\s+(?!\\d{1,2}\\s*x\\b)(?!\\d{1,2}\\/)(?!sua|seu|conta)([A-ZÀ-Ú0-9*][^.,;!|]{1,60}?)' + stops, 'i'),
         new RegExp('\\b(?:para|pra|a)\\s+(?!o cart|seu|sua|R\\s?\\$)([A-ZÀ-Úa-zà-ú0-9][^.,;!|]{1,60}?)' + stops, 'i'),
-        new RegExp('\\bno\\s+(?!cart|valor|seu|dia|debito|credito)([A-ZÀ-Ú0-9][^.,;!|]{1,60}?)' + stops, 'i')
+        new RegExp('\\bno\\s+(?!cart|valor|seu|dia|d[eé]bito|cr[eé]dito)([A-ZÀ-Ú0-9][^.,;!|]{1,60}?)' + stops, 'i')
       ];
     for (var i = 0; i < patterns.length; i++) {
       var m = t.match(patterns[i]);
