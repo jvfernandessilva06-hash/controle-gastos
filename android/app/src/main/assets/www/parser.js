@@ -109,9 +109,17 @@
     return { name: '', person: false };
   }
 
+  /** Chave do estabelecimento para lembrar categorias: ignora números, símbolos e maiúsculas. */
+  function merchantKey(desc) {
+    return norm(desc).replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
   function guessCategory(desc, text, type, rules, person) {
-    var key = norm(desc).trim();
-    if (rules && key && rules[key]) return rules[key];
+    var key = merchantKey(desc);
+    if (rules && key) {
+      var rule = rules[type + ':' + key] || rules[key];
+      if (rule) return rule;
+    }
     var hay = ' ' + norm(desc + ' ' + text) + ' ';
     var dhay = ' ' + norm(desc) + ' ';
     if (type === 'income') {
@@ -194,6 +202,7 @@
   var api = {
     parseNotification: parseNotification,
     guessCategory: guessCategory,
+    merchantKey: merchantKey,
     parseBRL: parseBRL,
     bankFor: bankFor,
     norm: norm,

@@ -33,6 +33,21 @@ public class GastosNotificationListener extends NotificationListenerService {
         }
     };
 
+    /** Ao ligar o serviço, aproveita as notificações de banco que ainda estão na barra. */
+    @Override
+    public void onListenerConnected() {
+        super.onListenerConnected();
+        try {
+            StatusBarNotification[] active = getActiveNotifications();
+            if (active == null) return;
+            for (StatusBarNotification sbn : active) {
+                try {
+                    handle(sbn);
+                } catch (Exception ignored) { }
+            }
+        } catch (Exception ignored) { }
+    }
+
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         try {

@@ -3,138 +3,216 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0F766E">
+  <meta name="theme-color" content="#0A0E14">
+  <meta name="color-scheme" content="dark">
   <title>Controle de Gastos</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="top">
-    <div class="month">
-      <button class="icon-btn" id="prevMonth" aria-label="Mês anterior">‹</button>
-      <h1 id="monthLabel">—</h1>
-      <button class="icon-btn" id="nextMonth" aria-label="Próximo mês">›</button>
-    </div>
-    <div class="balance">
-      <div class="bal-main">
-        <span class="lbl">Saldo do mês</span>
-        <strong id="balance">R$ 0,00</strong>
-      </div>
-      <div class="bal-row">
-        <div><span class="lbl">Entradas</span><b class="in" id="totalIn">R$ 0,00</b></div>
-        <div><span class="lbl">Gastos</span><b class="out" id="totalOut">R$ 0,00</b></div>
-      </div>
-    </div>
-  </header>
-
-  <main>
-    <!-- INÍCIO -->
-    <section class="view active" id="view-home">
-      <div id="setupCard"></div>
-      <div class="card" id="budgetCard"></div>
-      <div class="card">
-        <div class="card-h"><h2>Gastos por categoria</h2></div>
-        <div id="catList"></div>
-      </div>
-      <div class="card">
-        <div class="card-h"><h2>Últimos lançamentos</h2><button class="link" data-go="list">Ver todos</button></div>
-        <div id="recentList"></div>
-      </div>
-    </section>
-
-    <!-- LANÇAMENTOS -->
-    <section class="view" id="view-list">
-      <div class="filters">
-        <input type="search" id="search" placeholder="Buscar descrição ou categoria">
-        <div class="chips" id="typeChips">
-          <button class="chip on" data-type="all">Todos</button>
-          <button class="chip" data-type="expense">Gastos</button>
-          <button class="chip" data-type="income">Entradas</button>
-        </div>
-      </div>
-      <div id="fullList"></div>
-    </section>
-
-    <!-- AJUSTES -->
-    <section class="view" id="view-settings">
-      <div class="card" id="permCard"></div>
-
-      <div class="card">
-        <div class="card-h"><h2>Orçamento mensal</h2></div>
-        <p class="muted">Defina quanto pretende gastar por mês. Deixe vazio para não usar.</p>
-        <div class="row">
-          <input type="text" inputmode="decimal" id="budgetInput" placeholder="Ex.: 3.000,00">
-          <button class="btn" id="saveBudget">Salvar</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-h"><h2>Bancos reconhecidos</h2></div>
-        <p class="muted">Notificações destes apps viram lançamentos automaticamente:</p>
-        <div class="tags" id="bankTags"></div>
-        <div id="acceptedApps"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-h"><h2>Notificações não registradas</h2><button class="link" id="clearIgnored">Limpar</button></div>
-        <p class="muted">Mensagens com "R$" que o app decidiu não lançar. Toque em uma para lançar manualmente.</p>
-        <div id="ignoredList"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-h"><h2>Testar reconhecimento</h2></div>
-        <p class="muted">Cole o texto de uma notificação do seu banco para ver como o app interpreta.</p>
-        <select id="testBank"></select>
-        <textarea id="testText" rows="3" placeholder="Ex.: Compra de R$ 25,90 APROVADA em PADARIA para o cartão final 1234"></textarea>
-        <button class="btn ghost" id="runTest">Testar</button>
-        <div id="testResult"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-h"><h2>Seus dados</h2></div>
-        <p class="muted">Tudo fica salvo só neste celular. Faça backup de vez em quando.</p>
-        <div class="stack">
-          <button class="btn ghost" id="exportCsv">Exportar planilha (CSV)</button>
-          <button class="btn ghost" id="exportBackup">Fazer backup</button>
-          <label class="btn ghost file">Restaurar backup<input type="file" id="importBackup" accept=".json,application/json"></label>
-        </div>
-      </div>
-      <p class="version" id="version"></p>
-    </section>
-  </main>
-
-  <button class="fab" id="addBtn" aria-label="Adicionar lançamento">+</button>
-
-  <nav class="tabs">
-    <button class="tab active" data-go="home"><span>◉</span>Início</button>
-    <button class="tab" data-go="list"><span>☰</span>Lançamentos</button>
-    <button class="tab" data-go="settings"><span>⚙</span>Ajustes</button>
+<div class="shell">
+  <nav class="rail" id="rail">
+    <div class="brand"><span class="logo"></span><span>Controle<br><b>de Gastos</b></span></div>
+    <button class="tab active" data-go="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>Início</span></button>
+    <button class="tab" data-go="list"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Lançamentos</span></button>
+    <button class="tab" data-go="reports"><svg viewBox="0 0 24 24"><path d="M12 3v9h9"/><path d="M20.5 15A9 9 0 1 1 9 3.5"/></svg><span>Relatórios</span></button>
+    <button class="tab" data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Ajustes</span></button>
   </nav>
 
-  <!-- Modal de lançamento -->
-  <div class="sheet-bg" id="sheetBg">
-    <form class="sheet" id="txForm" autocomplete="off">
-      <div class="grab"></div>
-      <h2 id="sheetTitle">Novo lançamento</h2>
-      <div class="seg" id="typeSeg">
-        <button type="button" data-type="expense" class="on">Gasto</button>
-        <button type="button" data-type="income">Entrada</button>
+  <div class="content">
+    <header class="top">
+      <div class="month">
+        <button class="icon-btn" id="prevMonth" aria-label="Mês anterior"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <div class="month-label"><small>PERÍODO</small><h1 id="monthLabel">—</h1></div>
+        <button class="icon-btn" id="nextMonth" aria-label="Próximo mês"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
       </div>
-      <label>Valor<input type="text" inputmode="decimal" id="fAmount" placeholder="0,00" required></label>
-      <label>Descrição<input type="text" id="fDesc" placeholder="Ex.: Mercado" maxlength="60"></label>
-      <label>Categoria<select id="fCat"></select></label>
-      <label>Data<input type="date" id="fDate" required></label>
-      <label class="check" id="ruleWrap"><input type="checkbox" id="fRule" checked> Usar esta categoria sempre para este estabelecimento</label>
-      <p class="raw" id="fRaw"></p>
-      <div class="sheet-actions">
-        <button type="button" class="btn danger ghost" id="delBtn">Excluir</button>
-        <button type="submit" class="btn">Salvar</button>
+      <div class="kpis">
+        <div class="kpi main"><small>SALDO DO MÊS</small><strong id="balance">R$ 0,00</strong></div>
+        <div class="kpi"><small>ENTRADAS</small><b class="in" id="totalIn">R$ 0,00</b></div>
+        <div class="kpi"><small>GASTOS</small><b class="out" id="totalOut">R$ 0,00</b></div>
       </div>
-    </form>
+    </header>
+
+    <main>
+      <!-- INÍCIO -->
+      <section class="view active" id="view-home">
+        <div class="grid">
+          <div id="setupCard" class="span2"></div>
+          <div id="emptyImport" class="span2"></div>
+          <div class="card" id="budgetCard"></div>
+          <div class="card span-row2">
+            <div class="card-h"><h2>Gastos por categoria</h2><button class="link" data-go="reports">Detalhes</button></div>
+            <div id="homeDonut"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>Últimos lançamentos</h2><button class="link" data-go="list">Ver todos</button></div>
+            <div id="recentList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- LANÇAMENTOS -->
+      <section class="view" id="view-list">
+        <div class="filters">
+          <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="search" placeholder="Buscar"></div>
+          <div class="filter-row">
+            <div class="chips" id="typeChips">
+              <button class="chip on" data-type="all">Todos</button>
+              <button class="chip" data-type="expense">Gastos</button>
+              <button class="chip" data-type="income">Entradas</button>
+            </div>
+            <select id="fltCat" aria-label="Filtrar por categoria"></select>
+            <select id="fltMerchant" aria-label="Filtrar por estabelecimento"></select>
+            <button class="link" id="clearFilters">Limpar filtros</button>
+          </div>
+          <div class="filter-sum" id="filterSum"></div>
+        </div>
+        <div id="fullList"></div>
+      </section>
+
+      <!-- RELATÓRIOS -->
+      <section class="view" id="view-reports">
+        <div class="grid">
+          <div class="card">
+            <div class="card-h"><h2>Distribuição dos gastos</h2></div>
+            <div id="repDonut"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>Gastos por dia</h2><span class="muted-s" id="dailyAvg"></span></div>
+            <div id="dailyChart"></div>
+          </div>
+          <div class="card span2">
+            <div class="card-h"><h2>Tabela por categoria</h2><span class="muted-s">toque para filtrar</span></div>
+            <div class="table-wrap" id="catTable"></div>
+          </div>
+          <div class="card span2">
+            <div class="card-h"><h2>Estabelecimentos</h2><span class="muted-s">onde você mais gastou</span></div>
+            <div class="table-wrap" id="merchantTable"></div>
+          </div>
+          <div class="card span2">
+            <div class="card-h"><h2>Entradas por categoria</h2></div>
+            <div class="table-wrap" id="incomeTable"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- AJUSTES -->
+      <section class="view" id="view-settings">
+        <div class="grid">
+          <div class="span2" id="permCard"></div>
+
+          <div class="card">
+            <div class="card-h"><h2>Importar extrato</h2></div>
+            <p class="muted">Lance meses anteriores de uma vez com o extrato do banco em <b>OFX</b> ou <b>CSV</b>. Repetidos são ignorados.</p>
+            <label class="btn file">Escolher arquivo do extrato<input type="file" class="importInput" accept=".ofx,.qfx,.csv,.txt,text/csv,application/x-ofx,*/*"></label>
+            <details class="help">
+              <summary>Onde consigo o extrato?</summary>
+              <ul>
+                <li><b>Nubank (cartão):</b> app → Fatura → escolha o mês → Exportar fatura (chega CSV por e-mail).</li>
+                <li><b>Nubank (conta):</b> app → Extrato → ícone de compartilhar/exportar → CSV ou OFX.</li>
+                <li><b>Inter, C6, Itaú, Bradesco, BB, Caixa, Santander:</b> Extrato → Exportar/Salvar → formato <b>OFX</b> (às vezes chamado "Money" ou "Quicken") ou CSV/Excel.</li>
+              </ul>
+            </details>
+            <div id="importHistory"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h2>Categorias aprendidas</h2></div>
+            <p class="muted">Quando você corrige a categoria de um lançamento, o app lembra para aquele estabelecimento.</p>
+            <div id="rulesList"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h2>Orçamento mensal</h2></div>
+            <p class="muted">Quanto pretende gastar por mês. Deixe vazio para não usar.</p>
+            <div class="row">
+              <input type="text" inputmode="decimal" id="budgetInput" placeholder="Ex.: 3.000,00">
+              <button class="btn" id="saveBudget">Salvar</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h2>Bancos reconhecidos</h2></div>
+            <p class="muted">Notificações destes apps viram lançamentos automaticamente.</p>
+            <div class="tags" id="bankTags"></div>
+            <div id="acceptedApps"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h2>Não registradas</h2><button class="link" id="clearIgnored">Limpar</button></div>
+            <p class="muted">Notificações com "R$" que o app decidiu não lançar.</p>
+            <div id="ignoredList"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h2>Testar reconhecimento</h2></div>
+            <p class="muted">Cole o texto de uma notificação do seu banco.</p>
+            <select id="testBank"></select>
+            <textarea id="testText" rows="3" placeholder="Ex.: Compra de R$ 25,90 APROVADA em PADARIA para o cartão final 1234"></textarea>
+            <button class="btn ghost" id="runTest">Testar</button>
+            <div id="testResult"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h2>Seus dados</h2></div>
+            <p class="muted">Tudo fica salvo só neste celular.</p>
+            <div class="stack">
+              <button class="btn ghost" id="exportCsv">Exportar planilha (CSV)</button>
+              <button class="btn ghost" id="exportBackup">Fazer backup</button>
+              <label class="btn ghost file">Restaurar backup<input type="file" id="importBackup" accept=".json,application/json"></label>
+            </div>
+          </div>
+        </div>
+        <p class="version" id="version"></p>
+      </section>
+    </main>
   </div>
+</div>
 
-  <div class="toast" id="toast"></div>
+<button class="fab" id="addBtn" aria-label="Adicionar lançamento"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 
-  <script src="parser.js"></script>
-  <script src="app.js"></script>
+<!-- Lançamento -->
+<div class="sheet-bg" id="sheetBg">
+  <form class="sheet" id="txForm" autocomplete="off">
+    <div class="grab"></div>
+    <h2 id="sheetTitle">Novo lançamento</h2>
+    <div class="seg" id="typeSeg">
+      <button type="button" data-type="expense" class="on">Gasto</button>
+      <button type="button" data-type="income">Entrada</button>
+    </div>
+    <label>Valor<input type="text" inputmode="decimal" id="fAmount" placeholder="0,00" required></label>
+    <label>Estabelecimento / descrição<input type="text" id="fDesc" placeholder="Ex.: Padaria" maxlength="60"></label>
+    <div class="field-l">Categoria</div>
+    <div class="cat-grid" id="fCatGrid"></div>
+    <label class="check" id="ruleWrap"><input type="checkbox" id="fRule" checked> <span id="ruleText">Sempre usar esta categoria para este estabelecimento</span></label>
+    <label>Data<input type="date" id="fDate" required></label>
+    <p class="raw" id="fRaw"></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn danger" id="delBtn">Excluir</button>
+      <button type="submit" class="btn">Salvar</button>
+    </div>
+  </form>
+</div>
+
+<!-- Pré-visualização da importação -->
+<div class="sheet-bg" id="importBg">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h2>Importar extrato</h2>
+    <div id="importPreview"></div>
+    <label class="check"><input type="checkbox" id="impSkipBills" checked> Ignorar pagamento de fatura e aplicações/resgates (evita contar em dobro)</label>
+    <label class="check"><input type="checkbox" id="impInvert"> Inverter gastos e entradas (use se ficou trocado)</label>
+    <div class="sheet-actions">
+      <button type="button" class="btn ghost" id="impCancel">Cancelar</button>
+      <button type="button" class="btn" id="impConfirm">Importar</button>
+    </div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip" role="status"></div>
+<div class="toast" id="toast"></div>
+
+<script src="parser.js"></script>
+<script src="importer.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
