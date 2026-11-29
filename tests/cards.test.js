@@ -63,6 +63,25 @@ test('Escolher cartão pelo final ou pelo banco', () => {
   assert.strictEqual(C.matchCard(multi, { last4: '4269', bank: 'Inter' }).id, 'i');
 });
 
+test('Recorrentes: assinatura mensal sim, corridas de valor variado não', () => {
+  const k = s => s.toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const c = Object.assign({}, card, { id: 'r' });
+  const txs = [
+    { card: 'r', type: 'expense', amount: 110, desc: 'Claude.ai Subscription', category: 'Assinaturas', date: d(2026, 9, 20) },
+    { card: 'r', type: 'expense', amount: 110, desc: 'CLAUDE.AI SUBSCRIPTION', category: 'Assinaturas', date: d(2026, 10, 20) },
+    { card: 'r', type: 'expense', amount: 112.5, desc: 'Claude.ai Subscription', category: 'Assinaturas', date: d(2026, 11, 20) },
+    { card: 'r', type: 'expense', amount: 55.9, desc: 'Academia Fit', category: 'Outros', date: d(2026, 10, 5) },
+    { card: 'r', type: 'expense', amount: 55.9, desc: 'Academia Fit', category: 'Outros', date: d(2026, 11, 5) },
+    { card: 'r', type: 'expense', amount: 6, desc: '99 Moto', category: 'Transporte', date: d(2026, 10, 6) },
+    { card: 'r', type: 'expense', amount: 31, desc: '99 Moto', category: 'Transporte', date: d(2026, 11, 7) },
+    { card: 'r', type: 'expense', amount: 600, installments: 3, desc: 'Loja', category: 'Compras', date: d(2026, 10, 1) }
+  ];
+  const r = C.recurring(c, txs, k, d(2026, 11, 25));
+  assert.deepStrictEqual(r.map(x => [x.label.toLowerCase(), x.months]), [['claude.ai subscription', 3], ['academia fit', 2]]);
+  assert.strictEqual(r[0].avg, 110.83);
+  assert.strictEqual(r[0].inCurrent, true);
+});
+
 function notif(pkg, text) { return P.parseNotification({ pkg, app: pkg, title: '', text, time: 0 }); }
 test('Notificação de crédito com final do cartão', () => {
   const r = notif('com.nu.production', 'Compra de R$ 25,90 APROVADA em PADARIA para o cartão com final 1234.');

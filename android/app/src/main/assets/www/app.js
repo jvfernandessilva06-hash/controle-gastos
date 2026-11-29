@@ -365,7 +365,10 @@
   }
 
   /* ---------- Rosca ---------- */
-  function renderDonut(el, txs, maxLegend) {
+  function renderDonut(el, txs, opts) {
+    if (typeof opts === 'number') opts = { legend: opts };
+    opts = opts || {};
+    var maxLegend = opts.legend;
     var by = {}, total = 0;
     txs.forEach(function (t) { if (t.type === 'expense') { by[t.category] = (by[t.category] || 0) + t.amount; total += t.amount; } });
     if (!total) { el.innerHTML = '<div class="empty">Nenhum gasto neste mês.</div>'; return; }
@@ -386,7 +389,7 @@
     var legend = slices.slice(0, maxLegend || 7).map(function (s, i) {
       return '<button class="leg" data-i="' + i + '"><i style="background:' + s.color + '"></i><span>' + esc(s.name) + '</span><b>' + pctStr(s.value, total) + '</b></button>';
     }).join('');
-    el.innerHTML = '<div class="donut-wrap"><div class="donut"><svg viewBox="0 0 150 150">' + segs + hits + '</svg><div class="center"><small>Gastos</small><b>' + money(total) + '</b></div></div><div class="legend">' + legend + '</div></div>';
+    el.innerHTML = '<div class="donut-wrap"><div class="donut"><svg viewBox="0 0 150 150">' + segs + hits + '</svg><div class="center"><small>' + (opts.label || 'Gastos') + '</small><b>' + money(total) + '</b></div></div><div class="legend">' + legend + '</div></div>';
     $$('.seg', el).forEach(function (c, i) {
       var full = c.getAttribute('stroke-dasharray');
       anim(c, [{ strokeDasharray: '0 ' + Cc }, { strokeDasharray: full }], { duration: 700, delay: i * 60, easing: EASE, fill: 'backwards' });
@@ -406,7 +409,10 @@
       var i = +l.dataset.i;
       l.addEventListener('pointerenter', function () { hl(i, true); });
       l.addEventListener('pointerleave', function () { hl(i, false); });
-      l.addEventListener('click', function () { var s = slices[i]; openList({ type: 'expense', cat: s.cats.length === 1 ? s.cats[0] : '' }); });
+      l.addEventListener('click', function () {
+        var s = slices[i];
+        if (opts.pick) opts.pick(s); else openList({ type: 'expense', cat: s.cats.length === 1 ? s.cats[0] : '' });
+      });
     });
   }
 
@@ -645,11 +651,38 @@
         var v = invs[k] ? Math.max(0, invs[k].total) : 0;
         return '<div class="col' + (k === invKey ? ' sel' : '') + '" data-k="' + k + '"><i style="height:' + (v / maxV * 100) + '%"></i><b>' + C.dueDate(card, k).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + '</b></div>';
       }).join('') + '</div></div>' +
+      '<div class="card"><div class="card-h"><h2>Para onde foi</h2><span class="muted-s">fatura de ' + invLabel(card, invKey).toLowerCase() + '</span></div>' +
+      '<div id="ccDonut"></div><div class="table-wrap" id="ccMerch" style="margin-top:14px"></div></div>' +
+      '<div class="card"><div class="card-h"><h2>Assinaturas e recorrentes</h2><span class="muted-s" id="ccRecTotal"></span></div><div id="ccRec"></div></div>' +
       '<div class="card"><div class="card-h"><h2>Compras</h2><span class="muted-s">' + items.length + '</span></div>' + (items.length ? items.map(function (it) {
         var t = it.tx, lbl = it.n > 1 ? ' · ' + it.k + '/' + it.n : (t.parcel ? ' · ' + t.parcel.k + '/' + t.parcel.n : '');
         return '<div class="tx" data-id="' + t.id + '">' + catIco(t.category, t.type) + '<div class="mid"><div class="d">' + esc(t.desc || t.category) + '</div><div class="s">' + esc(t.category) + ' · ' + dm(new Date(t.date)) + lbl + '</div></div>' +
           '<div class="amt ' + (it.amount < 0 ? 'in' : '') + '">' + (it.amount < 0 ? '+ ' : '') + money(Math.abs(it.amount)) + '</div></div>';
       }).join('') : '<div class="empty">Nenhuma compra nesta fatura.</div>') + '</div>';
+
+    // Relatório da fatura: categorias e estabelecimentos
+    var spent = items.filter(function (it) { return it.amount > 0; });
+    renderDonut($('ccDonut'), spent.map(function (it) { return { type: 'expense', category: it.tx.category, amount: it.amount }; }), {
+      label: 'Fatura', legend: 6, pick: function (s) { if (s.cats.length === 1) openList({ type: 'expense', cat: s.cats[0], pay: card.id }); }
+    });
+    var mm = {};
+    spent.forEach(function (it) {
+      var k = P.merchantKey(it.tx.desc) || P.norm(it.tx.category);
+      var o = mm[k] || (mm[k] = { label: it.tx.desc || it.tx.category, cat: it.tx.category, n: 0, v: 0 }); o.n++; o.v += it.amount;
+    });
+    var mks = Object.keys(mm).sort(function (a, b) { return mm[b].v - mm[a].v; }).slice(0, 8);
+    $('ccMerch').innerHTML = mks.length ? table(mks.map(function (k) {
+      var o = mm[k];
+      return '<tr><td><div class="name">' + catIco(o.cat, 'expense', 'sm') + '<span>' + esc(o.label) + '</span></div></td><td class="r">' + o.n + 'x</td><td class="r">' + money(o.v) + '</td></tr>';
+    }).join(''), '<th>Onde você mais gastou</th><th class="r">Vezes</th><th class="r">Total</th>') : '';
+    // Recorrentes nas últimas 6 faturas
+    var rec = C.recurring(card, state.transactions, P.merchantKey, now, 6);
+    var recSum = rec.reduce(function (s, r) { return s + r.avg; }, 0);
+    $('ccRecTotal').textContent = rec.length ? '≈ ' + money(recSum) + '/mês' : '';
+    $('ccRec').innerHTML = rec.length ? rec.map(function (r) {
+      return '<div class="tx">' + catIco(r.category, 'expense') + '<div class="mid"><div class="d">' + esc(r.label) + '</div><div class="s">' + esc(r.category) + ' · em ' + r.months + ' fatura' + (r.months === 1 ? '' : 's') +
+        (r.inCurrent ? '' : ' · ainda não cobrado nesta') + '</div></div><div class="amt">' + money(r.avg) + '<span class="muted-s">/mês</span></div></div>';
+    }).join('') : '<div class="empty">Nada repetido ainda. Assinaturas aparecem aqui quando forem cobradas no cartão.</div>';
 
     if ($('ccAdopt')) $('ccAdopt').onclick = function () { loose.forEach(function (t) { t.card = card.id; }); save(); render(); toast('Compras vinculadas'); };
     function swapInv(d, target) {
@@ -1207,6 +1240,11 @@
       ['com.nu.production', 'Compra parcelada de R$ 1.199,00 em 6x APROVADA em MAGAZINE LUIZA para o cartão com final 1234.', 6, 19]
     ].forEach(function (x) {
       var r = P.parseNotification({ pkg: x[0], app: x[0], title: '', text: x[1], time: at(x[2], x[3]) });
+      if (r.ok) { r.tx.id = uid(); r.tx.category = resolveCat(r.tx.category, r.tx.type); state.transactions.push(r.tx); }
+    });
+    [2, 1, 0].forEach(function (back) {
+      var r = P.parseNotification({ pkg: 'com.nu.production', app: 'Nubank', title: '', time: new Date(y, m - back, 15, 9).getTime(),
+        text: 'Compra de R$ 110,00 APROVADA em CLAUDE.AI SUBSCRIPTION para o cartão com final 1234.' });
       if (r.ok) { r.tx.id = uid(); r.tx.category = resolveCat(r.tx.category, r.tx.type); state.transactions.push(r.tx); }
     });
     state.cards = [{ id: 'demo-nu', name: 'Nubank', bank: 'Nubank', last4: '1234', limit: 6000, closeDay: 3, dueDay: 10, color: '#7C3AED', paid: {} }];

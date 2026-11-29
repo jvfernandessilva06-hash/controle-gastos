@@ -94,7 +94,41 @@
     return null;
   }
 
-  var api = { key: key, addMonths: addMonths, closeDate: closeDate, dueDate: dueDate, invoiceKeyFor: invoiceKeyFor, parcels: parcels,
+  /**
+   * Gastos recorrentes no cartão (assinaturas e afins): o mesmo estabelecimento aparecendo em 2 ou mais
+   * das últimas `months` faturas com valor parecido (variação de até 30%), ou da categoria Assinaturas.
+   * keyFn(desc) normaliza o nome do estabelecimento.
+   */
+  function recurring(card, txs, keyFn, now, months) {
+    months = months || 6;
+    var cur = currentKey(card, now), keys = {};
+    for (var i = 0; i < months; i++) keys[addMonths(cur, -i)] = true;
+    var inv = invoices(card, txs), by = {};
+    Object.keys(inv).forEach(function (k) {
+      if (!keys[k]) return;
+      inv[k].items.forEach(function (it) {
+        if (it.amount <= 0 || it.n > 1 || it.tx.parcel) return; // parcelas não são recorrência
+        var mk = keyFn(it.tx.desc || '');
+        if (!mk) return;
+        var o = by[mk] || (by[mk] = { label: it.tx.desc, category: it.tx.category, perKey: {} });
+        o.perKey[k] = (o.perKey[k] || 0) + it.amount;
+        o.category = it.tx.category;
+      });
+    });
+    var out = [];
+    Object.keys(by).forEach(function (mk) {
+      var o = by[mk], vals = Object.keys(o.perKey).map(function (k) { return o.perKey[k]; });
+      var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+      var similar = vals.length >= 2 && max / min <= 1.3;
+      if (!similar && !(o.category === 'Assinaturas' && vals.length >= 1)) return;
+      var avg = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+      out.push({ key: mk, label: o.label, category: o.category, avg: Math.round(avg * 100) / 100, months: vals.length,
+        inCurrent: !!o.perKey[cur], last: Object.keys(o.perKey).sort().pop() });
+    });
+    return out.sort(function (a, b) { return b.avg - a.avg; });
+  }
+
+  var api = { recurring: recurring, key: key, addMonths: addMonths, closeDate: closeDate, dueDate: dueDate, invoiceKeyFor: invoiceKeyFor, parcels: parcels,
     invoices: invoices, status: status, usage: usage, currentKey: currentKey, matchCard: matchCard };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GastosCards = api;
