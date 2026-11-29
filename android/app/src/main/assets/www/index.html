@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0B0D10">
+  <meta name="theme-color" content="#171513">
   <meta name="color-scheme" content="dark">
   <title>Controle de Gastos</title>
   <link rel="stylesheet" href="style.css">
@@ -25,13 +25,12 @@
     <section class="view active" id="view-home">
       <div class="monthbar"></div>
       <div class="hero stg">
-        <small>Resultado do mês</small>
-        <strong id="balance">R$ 0,00</strong>
+        <button class="hero-bal" id="acctBal"><small id="heroLabel">Na conta agora</small><strong id="balance">R$ 0,00</strong></button>
         <div class="hero-row">
-          <span><i class="dot-in"></i>Entradas <b id="totalIn">R$ 0,00</b></span>
-          <span><i class="dot-out"></i>Gastos <b id="totalOut">R$ 0,00</b></span>
+          <div><small class="out" id="outLabel">Gastos</small><b id="totalOut">R$ 0,00</b></div>
+          <div><small class="sav" id="savLabel">Guardado</small><b id="totalSaved">R$ 0,00</b></div>
         </div>
-        <button class="acct" id="acctBal"></button>
+        <button class="acct" id="reserveBtn"><span><span class="res-dot"></span>Reserva de emergência</span><b id="reserveVal">R$ 0,00</b></button>
         <div id="budgetLine"></div>
       </div>
       <div id="setupCard"></div>
@@ -58,6 +57,7 @@
         <button class="chip on" data-type="all">Todos</button>
         <button class="chip" data-type="expense">Gastos</button>
         <button class="chip" data-type="income">Entradas</button>
+        <button class="chip" data-type="saving">Guardado</button>
       </div>
       <div class="filter-panel" id="filterPanel">
         <select id="fltCat" aria-label="Categoria"></select>
@@ -80,6 +80,8 @@
     <section class="view" id="view-reports">
       <div class="monthbar"></div>
       <div class="grid">
+        <div class="card stg span2"><div class="card-h"><h2>Resultado mês a mês</h2><span class="muted-s">entradas − gastos</span></div><div class="table-wrap" id="resultTable"></div>
+          <p class="muted" style="margin:10px 0 0">Positivo: entrou mais do que você gastou. Negativo: gastou mais do que entrou. Só fica certo quando os gastos do cartão também estão no app.</p></div>
         <div class="card stg"><div class="card-h"><h2>Distribuição</h2></div><div id="repDonut"></div></div>
         <div class="card stg"><div class="card-h"><h2>Gastos por dia</h2><span class="muted-s" id="dailyAvg"></span></div><div id="dailyChart"></div></div>
         <div class="card stg span2"><div class="card-h"><h2>Débito/Pix × Crédito</h2></div><div class="table-wrap" id="payTable"></div></div>
@@ -109,6 +111,7 @@
     <div class="seg" id="typeSeg">
       <button type="button" data-type="expense" class="on">Gasto</button>
       <button type="button" data-type="income">Entrada</button>
+      <button type="button" data-type="saving">Guardar</button>
     </div>
     <input class="amount-in" type="text" inputmode="decimal" id="fAmount" placeholder="R$ 0,00" required>
     <input type="text" id="fDesc" placeholder="Descrição ou estabelecimento" maxlength="60">
@@ -119,7 +122,8 @@
       <select id="fPay" aria-label="Pagamento"></select>
     </div>
     <select id="fInst" aria-label="Parcelas"></select>
-    <label class="check"><input type="checkbox" id="fExcl"> Não contar nos totais <span class="muted-s">(dinheiro que só passou, transferência entre suas contas)</span></label>
+    <label class="check" id="resgWrap"><input type="checkbox" id="fResg"> É um resgate <span class="muted-s">(tirei dinheiro da reserva)</span></label>
+    <label class="check" id="exclWrap"><input type="checkbox" id="fExcl"> Não contar nos totais <span class="muted-s">(dinheiro que só passou, transferência entre suas contas)</span></label>
     <p class="raw" id="fRaw"></p>
     <div class="sheet-actions">
       <button type="button" class="btn danger" id="delBtn">Excluir</button>
@@ -140,6 +144,7 @@
     <div class="seg" id="catTypeSeg">
       <button type="button" data-type="expense" class="on">Despesa</button>
       <button type="button" data-type="income">Receita</button>
+      <button type="button" data-type="saving">Guardado</button>
     </div>
     <div class="field-l">Cor</div>
     <div class="colors" id="catColors"></div>

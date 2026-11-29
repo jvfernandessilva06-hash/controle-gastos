@@ -8,6 +8,12 @@
       "port": 5173
     },
     {
+      "name": "variantes",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:/Users/neiva/Desktop/sistemaCG/dev-server.js", "C:/Users/neiva/Desktop/sistemaCG", "5175"],
+      "port": 5175
+    },
+    {
       "name": "site",
       "runtimeExecutable": "node",
       "runtimeArgs": ["C:/Users/neiva/Desktop/sistemaCG/dev-server.js", "C:/Users/neiva/Desktop/sistemaCG/site", "5174"],

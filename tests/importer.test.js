@@ -61,13 +61,15 @@ test('CSV da conta Nubank (gastos negativos)', () => {
 03/11/2026,-412.77,id3,Compra no débito - SUPERMERCADO BOM PRECO
 04/11/2026,-300.00,id4,Aplicação RDB`;
   const r = run(csv, 'NU_conta.csv');
-  assert.strictEqual(r.skipped, 1, 'aplicação ignorada');
+  assert.strictEqual(r.skipped, 0);
   const t = r.transactions;
   assert.deepStrictEqual(t.map(x => [x.type, x.desc, x.category]), [
     ['expense', 'Ana Souza', 'Pix/Transferência'],
     ['income', 'Empresa Abc', 'Pix/Transferência'],
-    ['expense', 'Supermercado Bom Preco', 'Mercado']
+    ['expense', 'Supermercado Bom Preco', 'Mercado'],
+    ['saving', 'Aplicação RDB', 'Reserva de emergência']
   ]);
+  assert.deepStrictEqual([t[3].dir, t[3].amount], [1, 300], 'aplicação = dinheiro guardado');
 });
 
 test('CSV do Inter com linhas antes do cabeçalho e ;', () => {
@@ -117,7 +119,9 @@ Data Lançamento;Histórico;Descrição;Valor;Saldo
 12/10/2026;Pix enviado devolvido;Pagar Me Pagamentos;26,08;1.066,37
 07/10/2026;Pix recebido;Shop Fest E Decoracao Ltda;2.213,47;2.203,52
 07/10/2026;Pix recebido devolvido;Shop Fest E Decoracao Ltda;-2.213,47;-9,95
-07/10/2026;Pix recebido;Planeta Festas Service Ltda;2.213,47;2.203,52`;
+07/10/2026;Pix recebido;Planeta Festas Service Ltda;2.213,47;2.203,52
+17/11/2026;Aplicação;Cdb Porq Obj Banco Inter S A;-200,00;741,90
+20/11/2026;Resgate;Cdb Porq Obj Banco Inter S A;50,00;791,90`;
   const p = I.parseFile(csv, 'inter.csv');
   assert.strictEqual(p.balance.value, 73.53);
   assert.strictEqual(new Date(p.balance.date).getDate(), 28);
@@ -132,6 +136,8 @@ Data Lançamento;Histórico;Descrição;Valor;Saldo
   assert.strictEqual(by['99 Tecnologia Ltda'].category, 'Transporte');
   assert.deepStrictEqual([by['99 Tecnologia Ltda#e'].type, by['99 Tecnologia Ltda#e'].amount], ['income', 0.95]);
   assert.ok(by['Planeta Festas Service Ltda'] && !by['Shop Fest E Decoracao Ltda'] && !by['Pagar Me Pagamentos']);
+  const sav = r.transactions.filter(t => t.type === 'saving').map(t => [t.desc, t.dir, t.amount]);
+  assert.deepStrictEqual(sav, [['Meu Porquinho', 1, 200], ['Meu Porquinho', -1, 50]]);
 });
 
 test('Arquivo sem colunas reconhecíveis dá erro claro', () => {

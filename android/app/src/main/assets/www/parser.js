@@ -73,6 +73,7 @@
 
   var AMOUNT_RE = /R\s?\$\s?-?\s?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i;
 
+  var SAVE_RE = /porquinho|caixinha|cofrinho|aplicacao|aplicou|aplicado|guardou|guardado na|investiu|investimento realizado|cdb|rdb|resgat/;
   var IGNORE_RULES = [
     [/recusad|negad|nao autoriz|nao aprovad|bloquead|cancelad|nao foi possivel|falhou|sem saldo|saldo insuficiente/, 'transação recusada/cancelada'],
     [/agendad|sera debitad|vai vencer|vence (hoje|amanha|em)|lembrete/, 'agendamento ou lembrete (ainda não aconteceu)'],
@@ -175,6 +176,14 @@
     }
     if (BILL_RE.test(low) && !/compra/.test(low)) {
       return { ok: false, reason: 'fatura do cartão (as compras já são registradas uma a uma)' };
+    }
+
+    // Dinheiro guardado/resgatado (porquinho, caixinha, CDB...): vai para a reserva, não é gasto nem entrada
+    if (SAVE_RE.test(low) && !/compra|cartao/.test(low)) {
+      var resgate = /resgat|retirou|retirada|tirou/.test(low);
+      return { ok: true, tx: { type: 'saving', dir: resgate ? -1 : 1, amount: Math.round(amount * 100) / 100,
+        desc: /porquinho/.test(low) ? 'Meu Porquinho' : /caixinha/.test(low) ? 'Caixinha' : (resgate ? 'Resgate' : 'Aplicação'),
+        category: 'Reserva de emergência', date: n.time || Date.now(), bank: bank || n.app || n.pkg, source: 'auto', raw: full.slice(0, 300) } };
     }
 
     var type = null;

@@ -207,7 +207,21 @@
     parsed.rows.forEach(function (r, idx) {
       var full = P.norm(r.desc);
       if (cancel[idx]) { cancelled++; return; }
-      if (opts.skipBills !== false && (BILL_RE.test(full) || INVEST_RE.test(full))) { skipped++; return; }
+      if (opts.skipBills !== false && BILL_RE.test(full)) { skipped++; return; }
+      // Aplicação / resgate: não é gasto nem entrada, é dinheiro guardado (ou tirado) da reserva
+      if (parsed.kind !== 'card' && INVEST_RE.test(full)) {
+        var outOfAccount = opts.invert ? r.amount > 0 : r.amount < 0;
+        out.push({
+          type: 'saving', dir: outOfAccount ? 1 : -1,
+          amount: Math.round(Math.abs(r.amount) * 100) / 100,
+          desc: /porq/.test(full) ? 'Meu Porquinho' : cleanDesc(r.desc),
+          category: 'Reserva de emergência',
+          date: r.date, bank: parsed.bank || 'Extrato', source: 'import',
+          importId: r.id ? 'ofx:' + r.id : 'csv:' + r.date + ':' + r.amount + ':' + P.norm(r.desc).slice(0, 40),
+          raw: String(r.desc).slice(0, 200)
+        });
+        return;
+      }
       var expenseIsPositive = parsed.kind === 'card';
       if (opts.invert) expenseIsPositive = !expenseIsPositive;
       var isExpense = expenseIsPositive ? r.amount > 0 : r.amount < 0;
