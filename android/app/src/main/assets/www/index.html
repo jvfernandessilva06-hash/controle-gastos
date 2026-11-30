@@ -23,15 +23,21 @@
   <main class="views" id="views">
     <!-- INÍCIO -->
     <section class="view active" id="view-home">
-      <div class="monthbar"></div>
-      <div class="hero stg">
-        <button class="hero-bal" id="acctBal"><small id="heroLabel">Na conta agora</small><strong id="balance">R$ 0,00</strong></button>
+      <div class="homebar" id="homeBar">
+        <button class="acc-pick" id="accPick" aria-haspopup="true"><i class="acc-dot" id="accPickDot"></i><span id="accPickName">Todas as contas</span>
+          <svg class="ln chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="m-pill"><button class="m-arrow" data-d="-1" aria-label="Mês anterior"><svg class="ln" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+          <span id="homeMonth"></span><button class="m-arrow" data-d="1" aria-label="Próximo mês"><svg class="ln" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button></div>
+        <div class="acc-menu" id="accMenu" role="menu"></div>
+      </div>
+      <div class="hero stg" id="homeHero">
+        <div class="hero-top"><small id="heroLabel">Na conta agora</small><button class="link" id="balEdit">Ajustar saldo</button></div>
+        <strong id="balance">R$ 0,00</strong>
         <div class="hero-row">
           <div><small class="out" id="outLabel">Gastos</small><b id="totalOut">R$ 0,00</b></div>
           <div><small class="sav" id="savLabel">Guardado</small><b id="totalSaved">R$ 0,00</b></div>
         </div>
         <button class="acct" id="reserveBtn"><span><span class="res-dot"></span>Reserva de emergência</span><b id="reserveVal">R$ 0,00</b></button>
-        <div id="voucherLines"></div>
         <div id="budgetLine"></div>
       </div>
       <div id="setupCard"></div>

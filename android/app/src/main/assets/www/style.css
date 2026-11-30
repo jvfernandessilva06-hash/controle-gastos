@@ -412,3 +412,59 @@ label.mini { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
 /* Bolinha na aba Ajustes quando há atualização */
 .tab.has-update { position: relative; }
 .tab.has-update::after { content: ""; position: absolute; top: 8px; right: calc(50% - 16px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+
+.acc-h { display: flex; justify-content: space-between; align-items: center; margin: 14px 2px 0; font-size: 12.5px; color: var(--muted); }
+.acc-h .link { font-size: 12.5px; }
+
+/* Caixas de diálogo do app (saldo, nome da conta, confirmar exclusão) */
+.dlg-bg { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.dlg { width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 24px; padding: 22px 20px 18px;
+  box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+.dlg h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.dlg p { margin: 0 0 16px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.dlg h3 + .dlg-actions { margin-top: 18px; }
+.dlg-money { display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 10px 12px; border-radius: 16px; background: var(--surface-2);
+  border: 1px solid transparent; }
+.dlg-money:focus-within { border-color: var(--accent); }
+.dlg-money span { font-size: 18px; font-weight: 600; color: var(--muted); }
+.dlg-money input { width: 9ch; flex: 0 1 auto; font-size: 32px; font-weight: 700; text-align: left; background: transparent; border: 0; padding: 0;
+  font-variant-numeric: tabular-nums; }
+.dlg-money input:focus { background: transparent; }
+.dlg-text { font-size: 16px; }
+.dlg-neg { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.dlg-neg input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.dlg-actions { display: flex; gap: 10px; margin-top: 18px; }
+.dlg-actions .btn { flex: 1; }
+
+/* Topo do Início: conta escolhida (abre a lista) + mês */
+.homebar { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 10px; z-index: 5; }
+.acc-pick { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 62%; padding: 8px 12px 8px 10px; border-radius: 14px; background: var(--surface);
+  font-weight: 650; font-size: 15px; color: var(--ink); }
+.acc-pick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acc-pick .chev { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .2s var(--ease); }
+.acc-pick.open .chev { transform: rotate(180deg); }
+.acc-pick:active { transform: scale(.97); }
+.acc-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.m-pill { display: flex; align-items: center; gap: 0; background: var(--surface); border-radius: 14px; padding: 2px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+.m-pill span { min-width: 74px; text-align: center; white-space: nowrap; }
+.m-pill .m-arrow { width: 32px; height: 32px; border-radius: 12px; display: grid; place-items: center; color: var(--muted); }
+.m-pill .m-arrow:active { background: var(--surface-2); }
+.m-pill .m-arrow svg { width: 18px; height: 18px; }
+.acc-menu { display: none; position: absolute; top: calc(100% + 6px); left: 0; width: min(330px, 100%); background: var(--surface-2); border: 1px solid var(--line-2);
+  border-radius: 20px; padding: 6px; box-shadow: 0 18px 44px rgba(0,0,0,.55); transform-origin: top left; }
+.acc-menu.open { display: block; }
+.acc-opt, .acc-res { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 10px; border-radius: 14px; text-align: left; }
+.acc-opt.on { background: var(--surface-3); }
+.acc-opt:active { background: var(--surface-3); }
+.acc-opt .nm, .acc-res .nm { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acc-opt .nm small { display: block; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.acc-opt b, .acc-res b { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acc-opt b.neg { color: var(--out); }
+.acc-res .nm { color: var(--ink-2); font-weight: 500; }
+.acc-sep { height: 1px; background: var(--line-2); margin: 4px 10px; }
+.acc-manage { display: block; width: 100%; padding: 11px 10px 9px; color: var(--accent); font-weight: 600; font-size: 13.5px; text-align: center; }
+.hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hero-top small { color: var(--muted); font-size: 13px; }
+.hero-top .link { font-size: 12.5px; }
+.hero strong.unset { color: var(--accent); font-size: 30px; letter-spacing: -.5px; cursor: pointer; }
+.hero-row small.in { color: var(--in); }

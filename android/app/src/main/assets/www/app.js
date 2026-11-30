@@ -341,7 +341,7 @@
     el.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); });
   }
   function stagger(root) {
-    var kids = Array.prototype.filter.call(root.children, function (c) { return !c.classList.contains('monthbar') && c.offsetHeight; });
+    var kids = Array.prototype.filter.call(root.children, function (c) { return !(c.classList.contains('monthbar') || c.id === 'homeBar') && c.offsetHeight; });
     kids.slice(0, 4).forEach(function (c, i) {
       anim(c, [{ transform: 'translateY(8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, delay: i * 30, easing: EASE, fill: 'backwards' });
     });
@@ -497,6 +497,69 @@
     });
   });
 
+  /* ================= Caixas de diálogo do app (no lugar do prompt/confirm do Android) ================= */
+  var dlg = null;
+  /**
+   * o = { title, text, ok, cancel, danger, input: true, money: true, allowNeg, value, placeholder }
+   * cb(resultado): null = cancelou; true = confirmou; texto ou número quando há campo.
+   */
+  function uiDialog(o, cb) {
+    if (dlg) closeDialog(null, true);
+    var bg = document.createElement('div'); bg.className = 'dlg-bg';
+    var startNeg = o.money && typeof o.value === 'number' && o.value < 0;
+    var shown = o.money ? (typeof o.value === 'number' ? Math.abs(o.value).toFixed(2).replace('.', ',') : '') : (o.value || '');
+    bg.innerHTML = '<div class="dlg" role="dialog" aria-modal="true">' +
+      (o.title ? '<h3>' + esc(o.title) + '</h3>' : '') +
+      (o.text ? '<p>' + esc(o.text) + '</p>' : '') +
+      (o.input ? (o.money
+        ? '<div class="dlg-money"><span>R$</span><input id="dlgIn" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div>' +
+          (o.allowNeg ? '<label class="dlg-neg"><input type="checkbox" id="dlgNeg"' + (startNeg ? ' checked' : '') + '><span>Saldo negativo</span></label>' : '')
+        : '<input id="dlgIn" class="dlg-text" type="text" autocomplete="off" placeholder="' + esc(o.placeholder || '') + '">') : '') +
+      '<div class="dlg-actions"><button type="button" class="btn ghost" data-r="0">' + esc(o.cancel || 'Cancelar') + '</button>' +
+      '<button type="button" class="btn' + (o.danger ? ' danger' : '') + '" data-r="1">' + esc(o.ok || 'OK') + '</button></div></div>';
+    document.body.appendChild(bg);
+    var box = bg.querySelector('.dlg'), inp = bg.querySelector('#dlgIn');
+    if (inp) inp.value = shown;
+    if (inp && o.money) {
+      var fit = function () { inp.style.width = Math.max(4, inp.value.length + 0.6) + 'ch'; };
+      inp.addEventListener('input', fit); fit();
+    }
+    dlg = { bg: bg, cb: cb };
+    function finish(ok) {
+      var res = ok ? true : null;
+      if (ok && inp) {
+        if (o.money) {
+          var n = P.parseBRL(inp.value.replace(/R\$\s?/, '').replace('-', ''));
+          if (!inp.value.trim() || !isFinite(n)) { nudge(); return; }
+          var neg = /^\s*-/.test(inp.value) || (bg.querySelector('#dlgNeg') && bg.querySelector('#dlgNeg').checked);
+          res = Math.round((neg ? -n : n) * 100) / 100;
+        } else {
+          res = inp.value.trim();
+          if (!res) { nudge(); return; }
+        }
+      }
+      closeDialog(res);
+    }
+    function nudge() { inp.focus(); anim(box, [{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(0)' }], { duration: 240 }); }
+    bg.addEventListener('click', function (e) {
+      if (e.target === bg) { closeDialog(null); return; }
+      var b = e.target.closest('[data-r]'); if (b) finish(b.dataset.r === '1');
+    });
+    if (inp) inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); finish(true); } });
+    anim(bg, [{ opacity: 0 }, { opacity: 1 }], { duration: 180 });
+    anim(box, [{ opacity: 0, transform: 'translateY(14px) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE });
+    if (inp) setTimeout(function () { inp.focus(); if (inp.value) inp.select(); }, 80);
+  }
+  function closeDialog(res, silent) {
+    var d = dlg; if (!d) return; dlg = null;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    var a = anim(d.bg, [{ opacity: 1 }, { opacity: 0 }], { duration: 160 });
+    whenDone(a, 220, function () { if (d.bg.parentNode) d.bg.parentNode.removeChild(d.bg); });
+    if (!silent && d.cb) d.cb(res);
+  }
+  /** Pergunta sim/não; só chama fn se confirmar. */
+  function uiConfirm(o, fn) { uiDialog(o, function (r) { if (r) fn(); }); }
+
   /* ================= Render geral ================= */
   function renderMonthbars() {
     var m = cursor.toLocaleDateString('pt-BR', { month: 'long' });
@@ -529,7 +592,7 @@
     var root = $('view-' + view);
     stopAnims(root);
     Array.prototype.forEach.call(root.children, function (c, i) {
-      if (c.classList.contains('monthbar') || !c.offsetHeight) return;
+      if ((c.classList.contains('monthbar') || c.id === 'homeBar') || !c.offsetHeight) return;
       anim(c, [{ transform: 'translateX(' + d * 20 + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, delay: Math.min(i, 4) * 15, easing: EASE, fill: 'backwards' });
     });
   }
@@ -597,29 +660,112 @@
   }
 
   /* ---------- Início ---------- */
+  /* ---------- Conta escolhida no topo do Início ---------- */
+  /** Conta que o Início está mostrando (null = todas). Começa na conta principal. */
+  function homeAcc() {
+    if (state.homeAccount === undefined) state.homeAccount = state.defaultAccount || '';
+    return state.homeAccount ? accById(state.homeAccount) || null : null;
+  }
+  /** O lançamento mexe nessa conta? (inclui compras nos cartões que ela paga e transferências) */
+  function inAcc(t, id) {
+    if (t.account === id) return true;
+    if (t.type === 'transfer') return t.from === id || t.to === id;
+    if (t.card) { var c = cardById(t.card); return !!(c && c.account === id); }
+    return false;
+  }
+  function monthName(full) {
+    var m = cursor.toLocaleDateString('pt-BR', { month: 'long' });
+    m = m.charAt(0).toUpperCase() + m.slice(1);
+    return cursor.getFullYear() !== new Date().getFullYear() ? (full ? m : m.slice(0, 3)) + ' ' + cursor.getFullYear() : m;
+  }
+  function accBalTxt(a) { return a.balance ? money(Pay.accountBalance(a, state.transactions)) : 'Sem saldo'; }
+  var accMenuOpen = false;
+  function renderAccMenu() {
+    var sel = homeAcc(), total = moneyTotal();
+    var accs = state.accounts.filter(function (a) { return state.scope === 'all' || (a.group || 'personal') === state.scope; });
+    function row(id, color, name, sub, val, neg) {
+      return '<button class="acc-opt' + ((sel ? sel.id : '') === id ? ' on' : '') + '" data-acc="' + id + '" role="menuitem"><i class="acc-dot" style="background:' + color + '"></i>' +
+        '<span class="nm">' + esc(name) + (sub ? '<small>' + sub + '</small>' : '') + '</span><b' + (neg ? ' class="neg"' : '') + '>' + val + '</b></button>';
+    }
+    $('accMenu').innerHTML = row('', 'var(--ink-2)', 'Todas as contas', accs.length + (accs.length === 1 ? ' conta' : ' contas'), total == null ? '—' : money(total), total < 0) +
+      accs.map(function (a) {
+        var b = Pay.accountBalance(a, state.transactions);
+        var sub = a.kind === 'voucher' ? 'Vale' + (a.rechargeDay ? ' · recarga dia ' + a.rechargeDay : '') : a.kind === 'wallet' ? 'Carteira digital' : 'Conta';
+        if (state.defaultAccount === a.id) sub += ' · principal';
+        if (state.scope === 'all' && a.group === 'business') sub += ' · empresa';
+        return row(a.id, a.color || 'var(--accent)', a.name, sub, a.balance ? money(b) : '—', a.balance && b < 0);
+      }).join('') +
+      '<div class="acc-sep"></div>' +
+      '<div class="acc-res"><i class="acc-dot" style="background:#4FB89A"></i><span class="nm">Reserva de emergência</span><b>' + money(reserveTotal()) + '</b></div>' +
+      '<button class="acc-manage" data-manage="1">' + (accs.length ? 'Gerenciar contas' : '+ Cadastrar conta') + '</button>';
+  }
+  function toggleAccMenu(open) {
+    if (open === accMenuOpen) return;
+    accMenuOpen = open;
+    var m = $('accMenu');
+    $('accPick').classList.toggle('open', open);
+    if (open) {
+      renderAccMenu(); m.classList.add('open');
+      anim(m, [{ opacity: 0, transform: 'translateY(-6px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE });
+    } else {
+      var a = anim(m, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-4px) scale(.98)' }], { duration: 140 });
+      whenDone(a, 190, function () { if (!accMenuOpen) m.classList.remove('open'); });
+    }
+  }
+  $('accPick').onclick = function (e) { e.stopPropagation(); toggleAccMenu(!accMenuOpen); };
+  $('accMenu').addEventListener('click', function (e) {
+    e.stopPropagation();
+    var b = e.target.closest('[data-acc]');
+    if (b) {
+      toggleAccMenu(false);
+      if ((state.homeAccount || '') === b.dataset.acc) return;
+      state.homeAccount = b.dataset.acc; save(); render();
+      $$('#homeHero, #homeCards, #view-home > .card', $('view-home')).forEach(function (el, i) {
+        anim(el, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: i * 25, easing: EASE, fill: 'backwards' });
+      });
+      return;
+    }
+    if (e.target.closest('[data-manage]')) { toggleAccMenu(false); openAccountsPage(); }
+  });
+  document.addEventListener('click', function () { if (accMenuOpen) toggleAccMenu(false); });
+  $$('#homeBar .m-arrow').forEach(function (b) { b.onclick = function () { changeMonth(+b.dataset.d); }; });
+
   function renderHome(txs, inc, out, all, saved) {
-    var bal = moneyTotal(), nMoney = moneyAccounts().length;
-    $('balance').textContent = bal == null ? 'Informar' : money(bal);
+    var sel = homeAcc();
+    if (sel) {
+      // Só o que passou por essa conta (e pelos cartões que ela paga)
+      all = state.transactions.filter(function (t) { return sameMonth(t.date, cursor) && inAcc(t, sel.id); });
+      txs = counted(all); inc = 0; out = 0;
+      txs.forEach(function (t) { if (t.type === 'income') inc += t.amount; else out += t.amount; });
+    }
+    $('accPickName').textContent = sel ? sel.name : 'Todas as contas';
+    $('accPickDot').style.background = sel ? sel.color || 'var(--accent)' : 'var(--ink-2)';
+    $('homeMonth').textContent = monthName(false);
+    if (accMenuOpen) renderAccMenu();
+    var bal = sel ? (sel.balance ? Pay.accountBalance(sel, state.transactions) : null) : moneyTotal(), nMoney = moneyAccounts().length;
+    $('balance').textContent = bal == null ? 'Informar saldo' : money(bal);
     $('balance').classList.toggle('unset', bal == null);
     $('balance').style.color = bal != null && bal < 0 ? 'var(--out)' : '';
-    $('heroLabel').textContent = bal == null ? (nMoney ? 'Informe o saldo das suas contas' : 'Cadastre suas contas para ver o saldo') : (nMoney > 1 ? 'Nas suas contas agora' : 'Na conta agora');
+    $('heroLabel').textContent = sel ? (sel.kind === 'voucher' ? 'Saldo do vale' : 'Saldo em ' + sel.name)
+      : bal == null ? (nMoney ? 'Informe o saldo das suas contas' : 'Cadastre suas contas para ver o saldo') : (nMoney > 1 ? 'Nas suas contas agora' : 'Na conta agora');
+    $('balEdit').style.display = sel || nMoney === 1 ? '' : 'none';
+    $('balance').onclick = bal == null ? function () { if (sel) askBalance(sel); else if (nMoney === 1) askBalance(moneyAccounts()[0]); else openAccountsPage(); } : null;
+    $('balEdit').onclick = function () { askBalance(sel || moneyAccounts()[0]); };
     var mName = cursor.toLocaleDateString('pt-BR', { month: 'long' });
     $('outLabel').textContent = 'Gastos em ' + mName;
-    $('savLabel').textContent = 'Guardado em ' + mName;
     $('totalOut').textContent = money(out);
-    $('totalSaved').textContent = money(saved);
+    if (sel) {
+      $('savLabel').textContent = (sel.kind === 'voucher' ? 'Recargas em ' : 'Entradas em ') + mName;
+      $('savLabel').className = 'in';
+      $('totalSaved').textContent = money(inc);
+    } else {
+      $('savLabel').textContent = 'Guardado em ' + mName;
+      $('savLabel').className = 'sav';
+      $('totalSaved').textContent = money(saved);
+    }
+    $('reserveBtn').style.display = sel ? 'none' : '';
     $('reserveVal').textContent = money(reserveTotal());
-    var shown = state.accounts.filter(function (a) { return state.scope === 'all' || (a.group || 'personal') === state.scope; });
-    $('voucherLines').innerHTML = (shown.length > 1 || shown.some(function (a) { return a.kind === 'voucher'; }) ? shown : []).map(function (a) {
-      var b = Pay.accountBalance(a, state.transactions);
-      return '<button class="acct" data-abal="' + a.id + '"><span><span class="res-dot" style="background:' + (a.color || 'var(--accent)') + '"></span>' + esc(a.name) +
-        (a.kind === 'voucher' && a.rechargeDay ? ' <span class="muted-s">· recarga dia ' + a.rechargeDay + '</span>' : '') +
-        (state.scope === 'all' && a.group === 'business' ? ' <span class="muted-s">· empresa</span>' : '') + '</span><b' + (b < 0 ? ' style="color:var(--out)"' : '') + '>' + (a.balance ? money(b) : '—') + '</b></button>';
-    }).join('');
-    $$('[data-abal]', $('voucherLines')).forEach(function (bt) {
-      bt.onclick = function () { askBalance(accById(bt.dataset.abal)); };
-    });
-    var b = state.budget;
+    var b = sel ? 0 : state.budget;
     if (b > 0) {
       var p = out / b * 100;
       $('budgetLine').innerHTML = '<div class="budget"><div class="bar ' + (out > b ? 'over' : p >= 80 ? 'near' : '') + '"><i style="width:' + Math.min(100, p) + '%"></i></div>' +
@@ -636,7 +782,8 @@
     bindImportInputs(ei);
 
     var hc = $('homeCards');
-    hc.innerHTML = state.cards.length ? '<div class="card"><div class="card-h"><h2>Cartões</h2><button class="link" id="goCards">Faturas</button></div>' + state.cards.map(function (c) {
+    var hcards = sel ? state.cards.filter(function (c) { return c.account === sel.id; }) : state.cards;
+    hc.innerHTML = hcards.length ? '<div class="card"><div class="card-h"><h2>' + (sel ? 'Cartões da ' + esc(sel.name) : 'Cartões') + '</h2><button class="link" id="goCards">Faturas</button></div>' + hcards.map(function (c) {
       var k = C.currentKey(c), inv = C.invoices(c, state.transactions)[k];
       return '<div class="home-cc" data-card="' + c.id + '"><span class="sw" style="background:linear-gradient(135deg,' + c.color + ',#171513)"></span><div class="mid"><b>' + esc(c.name) + '</b><span>vence ' + dm(C.dueDate(c, k)) + '</span></div>' +
         '<div class="r">' + money(inv ? inv.total : 0) + '<small>disp. ' + money(C.usage(c, state.transactions).available) + '</small></div></div>';
@@ -1110,11 +1257,13 @@
     });
   });
   $('cDel').addEventListener('click', function () {
-    if (!editingCard || !confirm('Excluir o cartão ' + editingCard.name + '? As compras continuam lançadas.')) return;
-    var id = editingCard.id;
-    state.cards = state.cards.filter(function (c) { return c.id !== id; });
-    state.transactions.forEach(function (t) { if (t.card === id) { delete t.card; delete t.invoiceKey; } });
-    save(); hideSheet('cardBg', function () { selCard = null; render(); toast('Cartão excluído'); });
+    if (!editingCard) return;
+    uiConfirm({ title: 'Excluir o cartão ' + editingCard.name + '?', text: 'As compras continuam lançadas.', ok: 'Excluir', danger: true }, function () {
+      var id = editingCard.id;
+      state.cards = state.cards.filter(function (c) { return c.id !== id; });
+      state.transactions.forEach(function (t) { if (t.card === id) { delete t.card; delete t.invoiceKey; } });
+      save(); hideSheet('cardBg', function () { selCard = null; render(); toast('Cartão excluído'); });
+    });
   });
 
   /* ================= Ajustes (menu + páginas) ================= */
@@ -1290,13 +1439,14 @@
         save(); closePage(); render(); toast('Conta salva' + (linked ? ' · ' + linked + ' lançamento(s) ligado(s) a ela' : ''));
       };
       if ($('accDel')) $('accDel').onclick = function () {
-        if (!confirm('Excluir a conta ' + a.name + '? Os lançamentos continuam, só deixam de estar ligados a ela.')) return;
-        state.accounts = state.accounts.filter(function (x) { return x !== a; });
-        state.transactions.forEach(function (t) { if (t.account === a.id) delete t.account; });
-        state.cards.forEach(function (c) { if (c.account === a.id) delete c.account; });
-        Object.keys(state.appRules).forEach(function (k) { if (state.appRules[k].pay === 'account:' + a.id) delete state.appRules[k]; });
-        relinkAccounts();
-        save(); closePage(); render(); toast('Conta excluída');
+        uiConfirm({ title: 'Excluir a conta ' + a.name + '?', text: 'Os lançamentos continuam, só deixam de estar ligados a ela.', ok: 'Excluir', danger: true }, function () {
+          state.accounts = state.accounts.filter(function (x) { return x !== a; });
+          state.transactions.forEach(function (t) { if (t.account === a.id) delete t.account; });
+          state.cards.forEach(function (c) { if (c.account === a.id) delete c.account; });
+          Object.keys(state.appRules).forEach(function (k) { if (state.appRules[k].pay === 'account:' + a.id) delete state.appRules[k]; });
+          relinkAccounts();
+          save(); closePage(); render(); toast('Conta excluída');
+        });
       };
     });
   }
@@ -1378,11 +1528,12 @@
     var c = catEdit.orig; if (!c) return;
     var n = state.transactions.filter(function (t) { return t.type === c.type && t.category === c.name; }).length;
     var dest = (catsOf(c.type).find(function (x) { return x !== c && x.name === 'Outros'; }) || catsOf(c.type).find(function (x) { return x !== c; })).name;
-    if (!confirm('Excluir a categoria ' + c.name + '?' + (n ? ' Os ' + n + ' lançamentos dela vão para ' + dest + '.' : ''))) return;
-    state.transactions.forEach(function (t) { if (t.type === c.type && t.category === c.name) t.category = dest; });
-    Object.keys(state.rules).forEach(function (k) { if (k.indexOf(c.type + ':') === 0 && state.rules[k] === c.name) { delete state.rules[k]; delete state.ruleLabels[k]; } });
-    state.categories = state.categories.filter(function (x) { return x !== c; });
-    save(); hideSheet('catBg', function () { refreshPages(); render(); toast('Categoria excluída'); });
+    uiConfirm({ title: 'Excluir a categoria ' + c.name + '?', text: n ? 'Os ' + n + ' lançamentos dela vão para ' + dest + '.' : '', ok: 'Excluir', danger: true }, function () {
+      state.transactions.forEach(function (t) { if (t.type === c.type && t.category === c.name) t.category = dest; });
+      Object.keys(state.rules).forEach(function (k) { if (k.indexOf(c.type + ':') === 0 && state.rules[k] === c.name) { delete state.rules[k]; delete state.ruleLabels[k]; } });
+      state.categories = state.categories.filter(function (x) { return x !== c; });
+      save(); hideSheet('catBg', function () { refreshPages(); render(); toast('Categoria excluída'); });
+    });
   });
 
   function openRulesPage() {
@@ -1412,11 +1563,12 @@
       $$('[data-undo]', body).forEach(function (b) {
         b.onclick = function () {
           var im = state.imports.find(function (x) { return x.id === b.dataset.undo; });
-          if (!confirm('Remover os ' + im.count + ' lançamentos de "' + im.file + '"?')) return;
-          state.transactions = state.transactions.filter(function (t) { return t.batch !== im.id; });
-          state.imports = state.imports.filter(function (x) { return x !== im; });
-          state.accounts.forEach(function (a) { if (a.balance && a.balance.batch === im.id) a.balance = null; });
-          save(); refreshPages(); toast('Importação desfeita');
+          uiConfirm({ title: 'Desfazer importação?', text: 'Remove os ' + im.count + ' lançamentos de "' + im.file + '".', ok: 'Remover', danger: true }, function () {
+            state.transactions = state.transactions.filter(function (t) { return t.batch !== im.id; });
+            state.imports = state.imports.filter(function (x) { return x !== im; });
+            state.accounts.forEach(function (a) { if (a.balance && a.balance.batch === im.id) a.balance = null; });
+            save(); refreshPages(); toast('Importação desfeita');
+          });
         };
       });
     });
@@ -1454,8 +1606,9 @@
           try {
             var data = JSON.parse(rd.result);
             if (!Array.isArray(data.transactions)) throw new Error('x');
-            if (!confirm('Restaurar backup com ' + data.transactions.length + ' lançamentos? Os dados atuais serão substituídos.')) return;
-            state = Object.assign(emptyState(), data); migrate(); save(); closePage(); render(); toast('Backup restaurado');
+            uiConfirm({ title: 'Restaurar backup?', text: 'Tem ' + data.transactions.length + ' lançamentos. Os dados atuais serão substituídos.', ok: 'Restaurar', danger: true }, function () {
+              state = Object.assign(emptyState(), data); migrate(); save(); closePage(); render(); toast('Backup restaurado');
+            });
           } catch (err) { toast('Arquivo de backup inválido'); }
         };
         rd.readAsText(f); e.target.value = '';
@@ -1532,13 +1685,17 @@
   $('fPay').addEventListener('change', function () {
     if ($('fPay').value === '__newAccount') {
       var vApp = teaching ? P.voucherFor(teaching.pkg, teaching.app) : null;
-      var name = prompt('Nome da conta (ex.: Nubank, iFood, Caju Alimentação):', teaching && teaching.app ? teaching.app : '');
-      if (name && name.trim()) {
-        var acc = { id: uid(), name: name.trim(), kind: vApp ? 'voucher' : 'bank', bankName: vApp || '', group: 'personal', color: vApp ? '#4FB89A' : '#F2A93B',
-          pkg: teaching ? teaching.pkg : '', last4: '', balance: null };
-        state.accounts.push(acc); if (!state.defaultAccount && acc.kind !== 'voucher') state.defaultAccount = acc.id; save();
-        fillPay('account:' + acc.id); toast('Conta cadastrada. Ajuste o saldo em Ajustes → Contas');
-      } else fillPay('none');
+      uiDialog({ title: 'Nova conta', text: 'Como quer chamar essa conta?', input: true, placeholder: 'Ex.: Nubank, iFood, Caju Alimentação',
+        value: teaching && teaching.app ? teaching.app : '', ok: 'Cadastrar' }, function (name) {
+        if (name) {
+          var acc = { id: uid(), name: name, kind: vApp ? 'voucher' : 'bank', bankName: vApp || P.BANKS.filter(function (b) { return P.norm(name).indexOf(P.norm(b)) >= 0; })[0] || '',
+            group: 'personal', color: vApp ? '#4FB89A' : '#F2A93B', pkg: teaching ? teaching.pkg : '', last4: '', balance: null };
+          state.accounts.push(acc); if (!state.defaultAccount && acc.kind !== 'voucher') state.defaultAccount = acc.id; save();
+          fillPay('account:' + acc.id); toast('Conta cadastrada. Toque nela no Início para informar o saldo');
+        } else fillPay('none');
+        updatePayRow();
+      });
+      return;
     }
     updatePayRow();
   });
@@ -1546,8 +1703,10 @@
     if (!userPickedCat) { sheetCat = resolveCat(P.guessCategory($('fDesc').value, '', formType, state.rules), formType); origCat = sheetCat; renderCatGrid(); }
     updateRuleText();
   });
+  var forceTwin = false;
   $('txForm').addEventListener('submit', function (e) {
     e.preventDefault();
+    var skipTwin = forceTwin; forceTwin = false;
     var amount = P.parseBRL($('fAmount').value.replace(/R\$\s?/, ''));
     if (!(amount > 0)) { toast('Informe um valor válido'); return; }
     var data = { type: formType, amount: Math.round(amount * 100) / 100, desc: $('fDesc').value.trim(), category: sheetCat, date: fromInputDate($('fDate').value, editing ? editing.date : null), excluded: $('fExcl').checked };
@@ -1579,7 +1738,12 @@
           data.fromNotif = true; data.pkg = ig.pkg; data.nid = ig.id;
           // A mesma compra já entrou por outra notificação (ex.: carteira digital)?
           var twin = Pay.findTwin(Object.assign({}, data, { date: ig.time || data.date, source: 'auto' }), state.transactions);
-          if (twin && !confirm('Parece que essa compra já foi lançada: ' + (twin.desc || twin.category) + ' · ' + money(twin.amount) + '. Lançar mesmo assim?')) return;
+          if (twin && !skipTwin) {
+            uiConfirm({ title: 'Essa compra já foi lançada?', text: 'Parece a mesma de ' + (twin.desc || twin.category) + ' · ' + money(twin.amount) + '.', ok: 'Lançar mesmo assim' }, function () {
+              forceTwin = true; $('txForm').dispatchEvent(new Event('submit', { cancelable: true }));
+            });
+            return;
+          }
         }
         state.ignored = state.ignored.filter(function (x) { return x.id !== fromIg; });
       }
@@ -1606,35 +1770,31 @@
     hideSheet('sheetBg', function () { editing = null; render(); refreshPages(); toast(msg); });
   });
   $('delBtn').addEventListener('click', function () {
-    if (!editing || !confirm('Excluir este lançamento?')) return;
-    var id = editing.id;
-    state.transactions = state.transactions.filter(function (t) { return t.id !== id; });
-    save(); hideSheet('sheetBg', function () { editing = null; render(); toast('Lançamento excluído'); });
+    if (!editing) return;
+    uiConfirm({ title: 'Excluir este lançamento?', ok: 'Excluir', danger: true }, function () {
+      var id = editing.id;
+      state.transactions = state.transactions.filter(function (t) { return t.id !== id; });
+      save(); hideSheet('sheetBg', function () { editing = null; render(); toast('Lançamento excluído'); });
+    });
   });
   $('addBtn').onclick = function () { openTx(null); };
   /** Ajusta o saldo de uma conta (o app passa a somar/subtrair os próximos lançamentos). */
   function askBalance(a) {
     var cur = Pay.accountBalance(a, state.transactions);
-    var x = prompt('Quanto tem agora em ' + a.name + '?', a.balance ? cur.toFixed(2).replace('.', ',') : '');
-    if (x == null || !x.trim()) return;
-    var n = P.parseBRL(x.replace(/R\$\s?/, '').replace('-', '')), neg = /^\s*-/.test(x);
-    if (!isFinite(n)) { toast('Valor inválido'); return; }
-    a.balance = { value: neg ? -n : n, date: Date.now() };
-    save(); render(); refreshPages(); toast('Saldo de ' + a.name + ' atualizado');
+    uiDialog({ title: 'Saldo de ' + a.name, text: 'Quanto tem agora nessa conta? O app soma e desconta os próximos lançamentos a partir daqui.',
+      input: true, money: true, allowNeg: a.kind !== 'voucher', value: a.balance ? cur : undefined, ok: 'Salvar' }, function (v) {
+      if (v == null) return;
+      a.balance = { value: v, date: Date.now() };
+      save(); render(); refreshPages(); toast('Saldo de ' + a.name + ' atualizado');
+    });
   }
-  $('acctBal').onclick = function () {
-    if (!state.accounts.length) { openAccountsPage(); return; }
-    var accs = moneyAccounts();
-    if (accs.length === 1) { askBalance(accs[0]); return; }
-    openAccountsPage();
-  };
   $('reserveBtn').onclick = function () {
-    var v = prompt('Quanto tem na sua reserva hoje (com os rendimentos)? O app soma as próximas aplicações e resgates.', reserveTotal().toFixed(2).replace('.', ','));
-    if (v == null) return;
-    var n = P.parseBRL(v.replace(/R\$\s?/, ''));
-    if (!isFinite(n)) { toast('Valor inválido'); return; }
-    state.reserveBase = { value: n, date: Date.now() };
-    save(); render(); toast('Reserva atualizada');
+    uiDialog({ title: 'Reserva de emergência', text: 'Quanto tem na reserva hoje, com os rendimentos? O app soma as próximas aplicações e resgates.',
+      input: true, money: true, value: reserveTotal(), ok: 'Salvar' }, function (n) {
+      if (n == null) return;
+      state.reserveBase = { value: n, date: Date.now() };
+      save(); render(); toast('Reserva atualizada');
+    });
   };
 
   /* ================= Importação de extrato ================= */
@@ -1675,13 +1835,15 @@
   $('impCard').addEventListener('change', function () {
     if ($('impCard').value === '__new') { $('impCard').value = ''; openCardSheet(null, function (c) { fillImpCard('card:' + c.id); renderImportPreview(); }); return; }
     if ($('impCard').value === '__newAcc') {
-      var nm = prompt('Nome da conta deste extrato (ex.: Inter, Nubank empresa):', pendingImport.parsed.bank || '');
-      if (nm && nm.trim()) {
-        var na = { id: uid(), name: nm.trim(), kind: 'bank', bankName: P.BANKS.filter(function (b) { return P.norm(nm).indexOf(P.norm(b)) >= 0; })[0] || '', group: 'personal', color: CARD_COLORS[state.accounts.length % CARD_COLORS.length], pkg: '', last4: '', balance: null };
-        state.accounts.push(na); if (!state.defaultAccount) state.defaultAccount = na.id; save();
-        fillImpCard('account:' + na.id);
-      } else $('impCard').value = '';
-      renderImportPreview(); return;
+      uiDialog({ title: 'Nova conta', text: 'De qual conta é este extrato?', input: true, placeholder: 'Ex.: Inter, Nubank', value: pendingImport.parsed.bank || '', ok: 'Cadastrar' }, function (nm) {
+        if (nm) {
+          var na = { id: uid(), name: nm, kind: 'bank', bankName: P.BANKS.filter(function (b) { return P.norm(nm).indexOf(P.norm(b)) >= 0; })[0] || '', group: 'personal', color: CARD_COLORS[state.accounts.length % CARD_COLORS.length], pkg: '', last4: '', balance: null };
+          state.accounts.push(na); if (!state.defaultAccount) state.defaultAccount = na.id; save();
+          fillImpCard('account:' + na.id);
+        } else $('impCard').value = '';
+        renderImportPreview();
+      });
+      return;
     }
     renderImportPreview();
   });
@@ -1763,6 +1925,8 @@
   /* ================= Voltar (botão do Android) ================= */
   document.addEventListener('pointerdown', function (e) { if (!e.target.closest('.donut, .daily')) hideTip(); });
   window.handleBack = function () {
+    if (dlg) { closeDialog(null); return true; }
+    if (accMenuOpen) { toggleAccMenu(false); return true; }
     var order = ['catBg', 'cardBg', 'importBg', 'sheetBg', 'detBg'];
     for (var i = 0; i < order.length; i++) if ($(order[i]).classList.contains('open')) { sheetClosers[order[i]](); return true; }
     if (pageStack.length) { closePage(); return true; }
