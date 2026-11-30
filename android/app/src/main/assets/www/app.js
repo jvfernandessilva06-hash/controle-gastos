@@ -145,7 +145,8 @@
     if (!a && t.type === 'transfer') a = accById(t.from) || accById(t.to);
     return a ? a.group || 'personal' : 'personal';
   }
-  function inScope(t) { return state.scope === 'all' || groupOf(t) === state.scope; }
+  /** O lançamento aparece com a conta (ou grupo) escolhido no topo? */
+  function inScope(t) { var a = homeAcc(); if (a) return inAcc(t, a.id); return state.scope === 'all' || groupOf(t) === state.scope; }
   function scopedTx() { return state.transactions.filter(inScope); }
   function hasBusiness() { return state.accounts.some(function (a) { return a.group === 'business'; }); }
   /** Crédito, vale ou dinheiro em conta. */
@@ -341,7 +342,7 @@
     el.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); });
   }
   function stagger(root) {
-    var kids = Array.prototype.filter.call(root.children, function (c) { return !(c.classList.contains('monthbar') || c.id === 'homeBar') && c.offsetHeight; });
+    var kids = Array.prototype.filter.call(root.children, function (c) { return !c.classList.contains('monthbar') && c.offsetHeight; });
     kids.slice(0, 4).forEach(function (c, i) {
       anim(c, [{ transform: 'translateY(8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, delay: i * 30, easing: EASE, fill: 'backwards' });
     });
@@ -561,29 +562,22 @@
   function uiConfirm(o, fn) { uiDialog(o, function (r) { if (r) fn(); }); }
 
   /* ================= Render geral ================= */
+  /** Barra do topo de cada aba: conta escolhida (vale para o app inteiro) + mês. */
   function renderMonthbars() {
-    var m = cursor.toLocaleDateString('pt-BR', { month: 'long' });
-    var label = m.charAt(0).toUpperCase() + m.slice(1) + (cursor.getFullYear() !== new Date().getFullYear() ? ' ' + cursor.getFullYear() : '');
+    if (!hasBusiness() && state.scope !== 'all') state.scope = 'all';
+    var sel = homeAcc();
+    var label = sel ? sel.name : state.scope === 'personal' ? 'Contas pessoais' : state.scope === 'business' ? 'Contas da empresa' : 'Todas as contas';
+    var dot = sel ? sel.color || 'var(--accent)' : 'var(--ink-2)';
+    accMenuOpen = false;
     $$('.monthbar').forEach(function (mb) {
-      mb.innerHTML = '<button class="m-arrow" data-d="-1" aria-label="Mês anterior"><svg class="ln" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>' +
-        '<span class="m-label">' + label + '</span><button class="m-arrow" data-d="1" aria-label="Próximo mês"><svg class="ln" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>';
+      mb.innerHTML = '<button class="acc-pick" aria-haspopup="true"><i class="acc-dot" style="background:' + dot + '"></i><span>' + esc(label) + '</span>' +
+        '<svg class="ln chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>' +
+        (mb.classList.contains('nomonth') ? '' : '<div class="m-pill"><button class="m-arrow" data-d="-1" aria-label="Mês anterior"><svg class=\"ln\" viewBox=\"0 0 24 24\"><path d=\"M15 18l-6-6 6-6\"/></svg></button>' +
+          '<span>' + monthName(false) + '</span><button class="m-arrow" data-d="1" aria-label="Próximo mês"><svg class=\"ln\" viewBox=\"0 0 24 24\"><path d=\"M9 18l6-6-6-6\"/></svg></button></div>') +
+        '<div class="acc-menu" role="menu"></div>';
       $$('.m-arrow', mb).forEach(function (b) { b.onclick = function () { changeMonth(+b.dataset.d); }; });
-      if (hasBusiness()) {
-        var sc = document.createElement('div');
-        sc.className = 'scope';
-        sc.innerHTML = [['all', 'Tudo'], ['personal', 'Pessoal'], ['business', 'Empresa']].map(function (o) {
-          return '<button data-sc="' + o[0] + '" class="' + (state.scope === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
-        }).join('');
-        mb.appendChild(sc);
-        $$('button', sc).forEach(function (b) {
-          b.onclick = function () {
-            if (state.scope === b.dataset.sc) return;
-            state.scope = b.dataset.sc; save(); render();
-            var root = $('view-' + view);
-            anim(root, [{ opacity: .4 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
-          };
-        });
-      } else if (state.scope !== 'all') state.scope = 'all';
+      mb.querySelector('.acc-pick').onclick = function (e) { e.stopPropagation(); toggleAccMenu(!accMenuOpen); };
+      mb.querySelector('.acc-menu').addEventListener('click', onAccMenuClick);
     });
   }
   function changeMonth(d) {
@@ -592,7 +586,7 @@
     var root = $('view-' + view);
     stopAnims(root);
     Array.prototype.forEach.call(root.children, function (c, i) {
-      if ((c.classList.contains('monthbar') || c.id === 'homeBar') || !c.offsetHeight) return;
+      if (c.classList.contains('monthbar') || !c.offsetHeight) return;
       anim(c, [{ transform: 'translateX(' + d * 20 + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, delay: Math.min(i, 4) * 15, easing: EASE, fill: 'backwards' });
     });
   }
@@ -660,8 +654,8 @@
   }
 
   /* ---------- Início ---------- */
-  /* ---------- Conta escolhida no topo do Início ---------- */
-  /** Conta que o Início está mostrando (null = todas). Começa na conta principal. */
+  /* ---------- Conta escolhida (vale para Início, Lançamentos, Cartões e Relatórios) ---------- */
+  /** Conta escolhida no topo (null = todas). Começa na conta principal. */
   function homeAcc() {
     if (state.homeAccount === undefined) state.homeAccount = state.defaultAccount || '';
     return state.homeAccount ? accById(state.homeAccount) || null : null;
@@ -673,62 +667,88 @@
     if (t.card) { var c = cardById(t.card); return !!(c && c.account === id); }
     return false;
   }
+  /** Cartões que aparecem com a conta/grupo escolhido. */
+  function visibleCards() {
+    var sel = homeAcc();
+    return state.cards.filter(function (c) {
+      if (sel) return c.account === sel.id;
+      if (state.scope === 'all') return true;
+      var a = c.account && accById(c.account);
+      return (a ? a.group || 'personal' : 'personal') === state.scope;
+    });
+  }
   function monthName(full) {
     var m = cursor.toLocaleDateString('pt-BR', { month: 'long' });
     m = m.charAt(0).toUpperCase() + m.slice(1);
     return cursor.getFullYear() !== new Date().getFullYear() ? (full ? m : m.slice(0, 3)) + ' ' + cursor.getFullYear() : m;
   }
-  function accBalTxt(a) { return a.balance ? money(Pay.accountBalance(a, state.transactions)) : 'Sem saldo'; }
   var accMenuOpen = false;
-  function renderAccMenu() {
-    var sel = homeAcc(), total = moneyTotal();
-    var accs = state.accounts.filter(function (a) { return state.scope === 'all' || (a.group || 'personal') === state.scope; });
+  function curMenu() { return $('view-' + view).querySelector('.acc-menu'); }
+  function renderAccMenu(m) {
+    var sel = homeAcc(), cur = sel ? sel.id : state.scope === 'all' ? '' : 'g:' + state.scope;
     function row(id, color, name, sub, val, neg) {
-      return '<button class="acc-opt' + ((sel ? sel.id : '') === id ? ' on' : '') + '" data-acc="' + id + '" role="menuitem"><i class="acc-dot" style="background:' + color + '"></i>' +
+      return '<button class="acc-opt' + (cur === id ? ' on' : '') + '" data-acc="' + id + '" role="menuitem"><i class="acc-dot" style="background:' + color + '"></i>' +
         '<span class="nm">' + esc(name) + (sub ? '<small>' + sub + '</small>' : '') + '</span><b' + (neg ? ' class="neg"' : '') + '>' + val + '</b></button>';
     }
-    $('accMenu').innerHTML = row('', 'var(--ink-2)', 'Todas as contas', accs.length + (accs.length === 1 ? ' conta' : ' contas'), total == null ? '—' : money(total), total < 0) +
-      accs.map(function (a) {
-        var b = Pay.accountBalance(a, state.transactions);
-        var sub = a.kind === 'voucher' ? 'Vale' + (a.rechargeDay ? ' · recarga dia ' + a.rechargeDay : '') : a.kind === 'wallet' ? 'Carteira digital' : 'Conta';
-        if (state.defaultAccount === a.id) sub += ' · principal';
-        if (state.scope === 'all' && a.group === 'business') sub += ' · empresa';
-        return row(a.id, a.color || 'var(--accent)', a.name, sub, a.balance ? money(b) : '—', a.balance && b < 0);
-      }).join('') +
+    function groupTotal(g) {
+      var accs = moneyAccounts().filter(function (a) { return !g || (a.group || 'personal') === g; });
+      if (!accs.some(function (a) { return a.balance; })) return null;
+      return Math.round(accs.reduce(function (s, a) { return s + Pay.accountBalance(a, state.transactions); }, 0) * 100) / 100;
+    }
+    var tot = groupTotal(null), biz = hasBusiness();
+    var html = row('', 'var(--ink-2)', 'Todas as contas', 'resumo geral', tot == null ? '—' : money(tot), tot < 0);
+    if (biz) {
+      var tp = groupTotal('personal'), tb = groupTotal('business');
+      html += row('g:personal', 'var(--ink-2)', 'Contas pessoais', 'só as pessoais', tp == null ? '—' : money(tp), tp < 0) +
+        row('g:business', 'var(--ink-2)', 'Contas da empresa', 'só as da empresa', tb == null ? '—' : money(tb), tb < 0);
+    }
+    html += '<div class="acc-sep"></div>' + state.accounts.map(function (a) {
+      var b = Pay.accountBalance(a, state.transactions);
+      var sub = a.kind === 'voucher' ? 'Vale' + (a.rechargeDay ? ' · recarga dia ' + a.rechargeDay : '') : a.kind === 'wallet' ? 'Carteira digital' : 'Conta';
+      if (state.defaultAccount === a.id) sub += ' · principal';
+      if (biz && a.group === 'business') sub += ' · empresa';
+      return row(a.id, a.color || 'var(--accent)', a.name, sub, a.balance ? money(b) : '—', a.balance && b < 0);
+    }).join('') +
       '<div class="acc-sep"></div>' +
       '<div class="acc-res"><i class="acc-dot" style="background:#4FB89A"></i><span class="nm">Reserva de emergência</span><b>' + money(reserveTotal()) + '</b></div>' +
-      '<button class="acc-manage" data-manage="1">' + (accs.length ? 'Gerenciar contas' : '+ Cadastrar conta') + '</button>';
+      '<button class="acc-manage" data-manage="1">' + (state.accounts.length ? 'Gerenciar contas' : '+ Cadastrar conta') + '</button>';
+    m.innerHTML = html;
   }
   function toggleAccMenu(open) {
     if (open === accMenuOpen) return;
+    var m = curMenu();
+    if (!m) { accMenuOpen = false; return; }
     accMenuOpen = open;
-    var m = $('accMenu');
-    $('accPick').classList.toggle('open', open);
+    m.parentNode.querySelector('.acc-pick').classList.toggle('open', open);
     if (open) {
-      renderAccMenu(); m.classList.add('open');
+      renderAccMenu(m); m.classList.add('open');
       anim(m, [{ opacity: 0, transform: 'translateY(-6px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE });
     } else {
       var a = anim(m, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-4px) scale(.98)' }], { duration: 140 });
       whenDone(a, 190, function () { if (!accMenuOpen) m.classList.remove('open'); });
     }
   }
-  $('accPick').onclick = function (e) { e.stopPropagation(); toggleAccMenu(!accMenuOpen); };
-  $('accMenu').addEventListener('click', function (e) {
+  function onAccMenuClick(e) {
     e.stopPropagation();
     var b = e.target.closest('[data-acc]');
-    if (b) {
-      toggleAccMenu(false);
-      if ((state.homeAccount || '') === b.dataset.acc) return;
-      state.homeAccount = b.dataset.acc; save(); render();
-      $$('#homeHero, #homeCards, #view-home > .card', $('view-home')).forEach(function (el, i) {
-        anim(el, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: i * 25, easing: EASE, fill: 'backwards' });
-      });
-      return;
-    }
+    if (b) { toggleAccMenu(false); pickAccount(b.dataset.acc); return; }
     if (e.target.closest('[data-manage]')) { toggleAccMenu(false); openAccountsPage(); }
-  });
+  }
+  /** Troca a conta (ou o grupo Pessoal/Empresa) que o app inteiro está mostrando. */
+  function pickAccount(v) {
+    var cur = state.homeAccount ? state.homeAccount : state.scope === 'all' ? '' : 'g:' + state.scope;
+    if (cur === v) return;
+    if (/^g:/.test(v)) { state.scope = v.slice(2); state.homeAccount = ''; }
+    else { state.scope = 'all'; state.homeAccount = v; }
+    selCard = null; invKey = null;
+    save(); render();
+    var root = $('view-' + view); stopAnims(root);
+    Array.prototype.forEach.call(root.children, function (c, i) {
+      if (c.classList.contains('monthbar') || !c.offsetHeight) return;
+      anim(c, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: Math.min(i, 5) * 25, easing: EASE, fill: 'backwards' });
+    });
+  }
   document.addEventListener('click', function () { if (accMenuOpen) toggleAccMenu(false); });
-  $$('#homeBar .m-arrow').forEach(function (b) { b.onclick = function () { changeMonth(+b.dataset.d); }; });
 
   function renderHome(txs, inc, out, all, saved) {
     var sel = homeAcc();
@@ -738,10 +758,6 @@
       txs = counted(all); inc = 0; out = 0;
       txs.forEach(function (t) { if (t.type === 'income') inc += t.amount; else out += t.amount; });
     }
-    $('accPickName').textContent = sel ? sel.name : 'Todas as contas';
-    $('accPickDot').style.background = sel ? sel.color || 'var(--accent)' : 'var(--ink-2)';
-    $('homeMonth').textContent = monthName(false);
-    if (accMenuOpen) renderAccMenu();
     var bal = sel ? (sel.balance ? Pay.accountBalance(sel, state.transactions) : null) : moneyTotal(), nMoney = moneyAccounts().length;
     $('balance').textContent = bal == null ? 'Informar saldo' : money(bal);
     $('balance').classList.toggle('unset', bal == null);
@@ -782,7 +798,7 @@
     bindImportInputs(ei);
 
     var hc = $('homeCards');
-    var hcards = sel ? state.cards.filter(function (c) { return c.account === sel.id; }) : state.cards;
+    var hcards = visibleCards();
     hc.innerHTML = hcards.length ? '<div class="card"><div class="card-h"><h2>' + (sel ? 'Cartões da ' + esc(sel.name) : 'Cartões') + '</h2><button class="link" id="goCards">Faturas</button></div>' + hcards.map(function (c) {
       var k = C.currentKey(c), inv = C.invoices(c, state.transactions)[k];
       return '<div class="home-cc" data-card="' + c.id + '"><span class="sw" style="background:linear-gradient(135deg,' + c.color + ',#171513)"></span><div class="mid"><b>' + esc(c.name) + '</b><span>vence ' + dm(C.dueDate(c, k)) + '</span></div>' +
@@ -918,7 +934,28 @@
       tr.onclick = function () { var d = new Date(+tr.dataset.m); if (!sameMonth(d, cursor)) { cursor = d; render(); } };
     });
   }
+  /** Relatório geral dividido por conta (só aparece em "Todas as contas"). */
+  function renderAccReport() {
+    var accs = state.accounts.filter(function (a) { return state.scope === 'all' || (a.group || 'personal') === state.scope; });
+    var show = !homeAcc() && accs.length > 1;
+    $('accRepCard').style.display = show ? '' : 'none';
+    if (!show) return;
+    var month = state.transactions.filter(function (t) { return sameMonth(t.date, cursor); });
+    var rows = accs.map(function (a) {
+      var mine = counted(month.filter(function (t) { return inAcc(t, a.id); })), i = 0, o = 0;
+      mine.forEach(function (t) { if (t.type === 'income') i += t.amount; else o += t.amount; });
+      return { a: a, inc: i, out: o, bal: a.balance ? Pay.accountBalance(a, state.transactions) : null };
+    });
+    var ti = 0, to = 0; rows.forEach(function (r) { ti += r.inc; to += r.out; });
+    $('accTable').innerHTML = table(rows.map(function (r) {
+      return '<tr data-acc="' + r.a.id + '"><td><div class="name"><span class="res-dot" style="background:' + (r.a.color || 'var(--accent)') + '"></span><span>' + esc(r.a.name) + '</span></div></td>' +
+        '<td class="r in">' + money(r.inc) + '</td><td class="r">' + money(r.out) + '</td><td class="r"' + (r.bal < 0 ? ' style="color:var(--out)"' : '') + '>' + (r.bal == null ? '—' : money(r.bal)) + '</td></tr>';
+    }).join(''), '<th>Conta</th><th class="r">Entradas</th><th class="r">Gastos</th><th class="r">Saldo</th>',
+      '<td>Total</td><td class="r in">' + money(ti) + '</td><td class="r">' + money(to) + '</td><td></td>');
+    $$('#accTable tbody tr').forEach(function (tr) { tr.onclick = function () { pickAccount(tr.dataset.acc); }; });
+  }
   function renderReports(txs, out, inc) {
+    renderAccReport();
     renderResults();
     renderDonut($('repDonut'), txs);
     renderDaily(txs);
@@ -1122,17 +1159,47 @@
       '<div class="cc-num">•••• ' + esc((c.last4 || '••••').split(', ').join(' · ')) + '</div>' +
       '<div class="cc-bottom"><div><small>Disponível</small><b>' + money(u.available) + '</b></div><div style="text-align:right"><small>Limite</small><b>' + money(c.limit) + '</b></div></div></' + tag + '>';
   }
+  /** Resumo dos cartões que aparecem: limite, usado e fatura atual; em "Todas", dividido por conta. */
+  function renderCardSummary(cards, sel) {
+    var el = $('ccSummary');
+    if (cards.length < 2) { el.innerHTML = ''; return; }
+    function sums(list) {
+      return list.reduce(function (o, c) {
+        var u = C.usage(c, state.transactions), inv = C.invoices(c, state.transactions)[C.currentKey(c)];
+        o.limit += c.limit || 0; o.used += u.used; o.avail += u.available; o.inv += inv ? Math.max(0, inv.total) : 0; return o;
+      }, { limit: 0, used: 0, avail: 0, inv: 0 });
+    }
+    var t = sums(cards), p = t.limit ? t.used / t.limit * 100 : 0;
+    var byAcc = {};
+    cards.forEach(function (c) { var k = c.account && accById(c.account) ? c.account : ''; (byAcc[k] = byAcc[k] || []).push(c); });
+    var keys = Object.keys(byAcc);
+    el.innerHTML = '<div class="card stg"><div class="card-h"><h2>' + (sel ? 'Cartões da ' + esc(sel.name) : 'Todos os cartões') + '</h2><span class="muted-s">' + cards.length + ' cartões</span></div>' +
+      statRow([['Faturas atuais', money(t.inv)], ['Limite usado', money(t.used)], ['Disponível', money(t.avail)]]) +
+      '<div class="bar ' + (p > 100 ? 'over' : p >= 80 ? 'near' : '') + '" style="margin-top:10px"><i style="width:' + Math.min(100, p) + '%"></i></div>' +
+      '<div class="limit-row"><span>Limite total <b>' + money(t.limit) + '</b></span><span>' + Math.round(p) + '% usado</span></div>' +
+      (!sel && keys.length > 1 ? '<div class="cc-acc">' + keys.map(function (k) {
+        var a = accById(k), s = sums(byAcc[k]);
+        return '<button class="acct" data-pick="' + k + '"' + (k ? '' : ' disabled') + '><span><span class="res-dot" style="background:' + (a ? a.color || 'var(--accent)' : '#6E655D') + '"></span>' +
+          esc(a ? a.name : 'Sem conta definida') + ' <span class="muted-s">· ' + byAcc[k].length + (byAcc[k].length === 1 ? ' cartão' : ' cartões') + '</span></span><b>' + money(s.inv) + '</b></button>';
+      }).join('') + '</div>' : '') + '</div>';
+    $$('[data-pick]', el).forEach(function (b) { b.onclick = function () { if (b.dataset.pick) pickAccount(b.dataset.pick); }; });
+  }
   function renderCards() {
-    var strip = $('ccStrip'), det = $('ccDetail');
-    if (!selCard || !cardById(selCard)) selCard = state.cards.length ? state.cards[0].id : null;
-    strip.innerHTML = state.cards.map(function (c) { return ccHTML(c, { sel: c.id === selCard && state.cards.length > 1 }); }).join('') +
+    var strip = $('ccStrip'), det = $('ccDetail'), cards = visibleCards(), sel = homeAcc();
+    if (!selCard || !cards.some(function (c) { return c.id === selCard; })) selCard = cards.length ? cards[0].id : null;
+    renderCardSummary(cards, sel);
+    strip.innerHTML = cards.map(function (c) { return ccHTML(c, { sel: c.id === selCard && cards.length > 1 }); }).join('') +
       '<button class="cc-add" id="ccAdd"><svg class="ln" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Novo cartão</button>';
     $$('.cc', strip).forEach(function (b) {
       b.onclick = function () { if (selCard === b.dataset.card) { openCardSheet(cardById(selCard)); return; } selCard = b.dataset.card; invKey = null; renderCards(); };
     });
     $('ccAdd').onclick = function () { openCardSheet(null); };
     var card = cardById(selCard);
-    if (!card) { det.innerHTML = '<div class="empty">Cadastre seu cartão de crédito para acompanhar a fatura e o limite.</div>'; return; }
+    if (!card) {
+      det.innerHTML = '<div class="empty">' + (sel && state.cards.length ? 'Nenhum cartão ligado à conta ' + esc(sel.name) + '. Toque em "Novo cartão" ou escolha outra conta no topo.'
+        : 'Cadastre seu cartão de crédito para acompanhar a fatura e o limite.') + '</div>';
+      return;
+    }
     var now = Date.now(), cur = C.currentKey(card, now);
     if (!invKey) invKey = cur;
     var invs = C.invoices(card, state.transactions), inv = invs[invKey] || { total: 0, items: [] };
@@ -1226,7 +1293,8 @@
     $('cClose').value = card ? card.closeDay : '';
     $('cDue').value = card ? card.dueDay : '';
     $('cAcc').innerHTML = '<option value="">Conta que paga a fatura: não definida</option>' + moneyAccounts().map(function (a) { return '<option value="' + a.id + '">Fatura paga pela conta ' + esc(a.name) + '</option>'; }).join('');
-    $('cAcc').value = card && card.account && accById(card.account) ? card.account : (state.defaultAccount || '');
+    var selA = homeAcc();
+    $('cAcc').value = card && card.account && accById(card.account) ? card.account : (selA && selA.kind !== 'voucher' ? selA.id : state.defaultAccount || '');
     $('cAcc').style.display = moneyAccounts().length ? '' : 'none';
     cardColor = card ? card.color : CARD_COLORS[state.cards.length % CARD_COLORS.length];
     $('cColors').innerHTML = CARD_COLORS.map(function (c) { return '<button type="button" data-c="' + c + '" style="background:' + c + '" aria-label="Cor"></button>'; }).join('');

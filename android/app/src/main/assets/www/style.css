@@ -63,10 +63,7 @@ textarea { resize: vertical; }
   transition: transform .3s var(--ease), width .3s var(--ease), height .3s var(--ease); z-index: 0; }
 
 /* Mês */
-.monthbar { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 0 6px; }
-.monthbar button.m-arrow { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
-.monthbar button.m-arrow:active { background: var(--surface-2); }
-.monthbar .m-label { font-weight: 650; font-size: 15px; min-width: 150px; text-align: center; }
+.monthbar { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 10px; z-index: 5; }
 
 /* Saldo */
 /* Topo do Início: resultado grande à esquerda, entradas e gastos em blocos */
@@ -404,7 +401,6 @@ label.mini { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
 .pay-list { margin-top: 6px; }
 
 /* Seletor Pessoal / Empresa */
-.monthbar { flex-wrap: wrap; }
 .scope { flex-basis: 100%; display: flex; justify-content: center; gap: 6px; margin-top: 4px; }
 .scope button { padding: 6px 14px; border-radius: 99px; background: var(--surface-2); color: var(--muted); font-size: 12.5px; font-weight: 600; }
 .scope button.on { background: var(--ink); color: var(--bg); }
@@ -437,7 +433,7 @@ label.mini { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
 .dlg-actions .btn { flex: 1; }
 
 /* Topo do Início: conta escolhida (abre a lista) + mês */
-.homebar { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 10px; z-index: 5; }
+
 .acc-pick { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 62%; padding: 8px 12px 8px 10px; border-radius: 14px; background: var(--surface);
   font-weight: 650; font-size: 15px; color: var(--ink); }
 .acc-pick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -468,3 +464,6 @@ label.mini { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
 .hero-top .link { font-size: 12.5px; }
 .hero strong.unset { color: var(--accent); font-size: 30px; letter-spacing: -.5px; cursor: pointer; }
 .hero-row small.in { color: var(--in); }
+.cc-acc { margin-top: 8px; border-top: 1px solid var(--line); }
+.cc-acc .acct[disabled] { opacity: .7; }
+#view-cards .page-title { margin-top: 2px; }

@@ -23,13 +23,7 @@
   <main class="views" id="views">
     <!-- INÍCIO -->
     <section class="view active" id="view-home">
-      <div class="homebar" id="homeBar">
-        <button class="acc-pick" id="accPick" aria-haspopup="true"><i class="acc-dot" id="accPickDot"></i><span id="accPickName">Todas as contas</span>
-          <svg class="ln chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="m-pill"><button class="m-arrow" data-d="-1" aria-label="Mês anterior"><svg class="ln" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
-          <span id="homeMonth"></span><button class="m-arrow" data-d="1" aria-label="Próximo mês"><svg class="ln" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button></div>
-        <div class="acc-menu" id="accMenu" role="menu"></div>
-      </div>
+      <div class="monthbar"></div>
       <div class="hero stg" id="homeHero">
         <div class="hero-top"><small id="heroLabel">Na conta agora</small><button class="link" id="balEdit">Ajustar saldo</button></div>
         <strong id="balance">R$ 0,00</strong>
@@ -78,7 +72,9 @@
 
     <!-- CARTÕES -->
     <section class="view" id="view-cards">
+      <div class="monthbar nomonth"></div>
       <h1 class="page-title">Cartões</h1>
+      <div id="ccSummary"></div>
       <div class="cc-strip stg" id="ccStrip"></div>
       <div id="ccDetail"></div>
     </section>
@@ -89,6 +85,7 @@
       <div class="grid">
         <div class="card stg span2"><div class="card-h"><h2>Resultado mês a mês</h2><span class="muted-s">entradas − gastos</span></div><div class="table-wrap" id="resultTable"></div>
           <p class="muted" style="margin:10px 0 0">Positivo: entrou mais do que você gastou. Negativo: gastou mais do que entrou. Só fica certo quando os gastos do cartão também estão no app.</p></div>
+        <div class="card stg span2" id="accRepCard"><div class="card-h"><h2>Por conta</h2><span class="muted-s">toque para ver só a conta</span></div><div class="table-wrap" id="accTable"></div></div>
         <div class="card stg"><div class="card-h"><h2>Distribuição</h2></div><div id="repDonut"></div></div>
         <div class="card stg tappable" id="cardTime"><div class="card-h"><h2>Gastos por dia</h2><button class="link">Detalhes</button></div><div class="muted-s" id="dailyAvg" style="margin:-6px 0 8px"></div><div id="dailyChart"></div></div>
         <div class="card stg span2 tappable" id="cardPay"><div class="card-h"><h2>Débito/Pix × Crédito × Voucher</h2><button class="link">Detalhes</button></div><div class="table-wrap" id="payTable"></div></div>
