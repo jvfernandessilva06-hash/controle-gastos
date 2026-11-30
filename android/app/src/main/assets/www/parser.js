@@ -95,10 +95,29 @@
   var IGNORE_RULES = [
     [/recusad|negad|nao autoriz|nao aprovad|bloquead|cancelad|nao foi possivel|falhou|sem saldo|saldo insuficiente/, 'transação recusada/cancelada'],
     [/agendad|sera debitad|vai vencer|vence (hoje|amanha|em)|lembrete/, 'agendamento ou lembrete (ainda não aconteceu)'],
-    [/codigo|token|senha|verificacao/, 'mensagem de segurança']
+    [/codigo|token|senha|verificacao/, 'mensagem de segurança'],
+    // Dinheiro que ainda vai cair/ser pago: só entra quando acontecer de verdade
+    [/cai amanha|vai cair|caira |sera (creditad|depositad|pag|transferid)|estara disponivel|previsao de (pagamento|credito)/, 'aviso de valor futuro (ainda não aconteceu)', true],
+    // Ainda não terminou: a notificação de verdade vem depois
+    [/aguardando|em analise|em processamento|processando|pendente de|nao concluid|nao realizad|nao efetuad/, 'transação ainda não concluída', true],
+    // Alguém pedindo dinheiro (cobrança/pedido de Pix): só vira gasto se você pagar
+    [/te (enviou|mandou) uma cobranca|cobranca pix|pedido de pix|pediu (um )?pix|esta te cobrando|solicitou (um )?(pix|pagamento)/, 'cobrança ou pedido de Pix (ainda não pago)', true],
+    // Resumos e estatísticas do banco (somas de gastos já lançados)
+    [/resumo|seus gastos (da|do|de|no|na)|gastos (da semana|do mes)|somaram|economizou|em (janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro),? voce gastou|voce gastou .{0,30}(este|esse|neste|nesse|no|na) (mes|semana)/, 'resumo de gastos do banco', true],
+    // Limite novo do cartão não é dinheiro entrando
+    [/aumento de limite|limite (aumentou|foi aumentado)|novo limite|seu limite (do cartao )?agora/, 'aviso de limite do cartão', true]
   ];
+  // Obs.: "pré-aprovado" contém "aprovad", mas é oferta do banco, nunca uma compra (ver isPromo)
+  // Propaganda: crédito/empréstimo/crediário oferecido ou "você tem R$ X para usar", sem nenhuma transação de verdade no texto
+  var PROMO_RE = /credito extra|crediario|emprestimo|consignado|simule|contrate|garanta|aproveite|oferta|promoc|cupom|antecip|ganhe|indicar|invista|pode render|rende mais|consorcio|desconto|proteja|cartas? de credito|para resgatar|disponivel para resgate|voce tem (ate )?r\s?\$|disponive(l|is) para (voce|emprestimo|comprar|usar)|para comprar no|limite (aumentou|maior|extra)/;
+  var REAL_TX_RE = /compra (de r|no |na |aprovada|realizada)|pix (enviado|recebido|realizado)|voce (pagou|enviou|recebeu|transferiu|usou)|transferencia (enviada|recebida|realizada)|pagamento (de r|aprovado|realizado|efetuado)|debitad|estorn|saque/;
+  /** Propaganda/oferta do banco (crédito pré-aprovado, empréstimo, "você tem R$ X para comprar"...), não é transação. */
+  function isPromo(text) {
+    var low = norm(text);
+    return /pre-?\s?aprovad/.test(low) || (PROMO_RE.test(low) && !REAL_TX_RE.test(low));
+  }
   var BILL_RE = /fatura/;
-  var INCOME_RE = /recebe(u|mos|ido|ida)|recebimento|pix recebido|transferencia recebida|voce recebeu|caiu na (sua )?conta|deposito|estorno|estornad|reembolso|cashback|devolvid|credito em conta|salario|rendeu|rendimento/;
+  var INCOME_RE = /receb(eu|emos|ido|ida)|recebimento|pix recebido|transferencia recebida|voce recebeu|caiu na (sua )?conta|deposito|estorno|estornad|reembolso|cashback|devolvid|credito em conta|salario|rendeu|rendimento/;
   var EXPENSE_RE = /compra|aprovad|pagamento|pagou|pago|pix enviado|enviou|enviado|transferencia enviada|transferiu|transferencia realizada|pix realizado|pix feito|debito|debitad|saque|sacou|gastou|assinatura|cobranca/;
   var LIMIT_ONLY_RE = /limite|saldo (disponivel|atual)|seu saldo/;
 
@@ -219,8 +238,9 @@
 
     var low = norm(full);
     for (var i = 0; i < IGNORE_RULES.length; i++) {
-      if (IGNORE_RULES[i][0].test(low)) return { ok: false, reason: IGNORE_RULES[i][1] };
+      if (IGNORE_RULES[i][0].test(low)) return { ok: false, reason: IGNORE_RULES[i][1], notTx: !!IGNORE_RULES[i][2] };
     }
+    if (isPromo(full)) return { ok: false, reason: 'propaganda ou oferta do banco', promo: true };
     if (BILL_RE.test(low) && !/compra/.test(low)) {
       return { ok: false, reason: 'fatura do cartão (as compras já são registradas uma a uma)' };
     }
@@ -260,9 +280,11 @@
     }
 
     var type = null;
+    // "Mercado Pago" no título não é "pagamento"
+    var lowT = low.replace(/mercado ?pago/g, 'mercadopago');
     if (rule && (rule.type === 'expense' || rule.type === 'income')) type = rule.type;
-    else if (INCOME_RE.test(low)) type = 'income';
-    else if (EXPENSE_RE.test(low)) type = 'expense';
+    else if (INCOME_RE.test(lowT)) type = 'income';
+    else if (EXPENSE_RE.test(lowT)) type = 'expense';
     if (!type) {
       if (LIMIT_ONLY_RE.test(low)) return { ok: false, reason: 'aviso de saldo/limite' };
       return { ok: false, reason: 'não parece gasto nem receita' };
@@ -329,6 +351,7 @@
     paymentInfo: paymentInfo,
     voucherFor: voucherFor,
     isWallet: isWallet,
+    isPromo: isPromo,
     VOUCHERS: VOUCHER_APPS.map(function (v) { return v.name; }),
     norm: norm,
     BANKS: BANKS.map(function (b) { return b.name; }),

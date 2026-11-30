@@ -63,6 +63,20 @@
     if (!state.scope) state.scope = 'all';
     if (!state.appRules) state.appRules = {};
     if (state.notifySaved == null) state.notifySaved = true;
+    // Avisos que não eram transação (propaganda, resumo do mês, cobrança, salário que ainda vai cair, limite novo...)
+    // e entraram como lançamento antes da correção
+    if (!state.promoClean1) {
+      var nTx = state.transactions.length;
+      var notTx = function (text, pkg) {
+        if (P.isPromo(text)) return true;
+        var r = P.parseNotification({ pkg: pkg || 'com.nu.production', app: '', title: '', text: text, time: 0 }, {});
+        return !r.ok && !!r.notTx;
+      };
+      state.transactions = state.transactions.filter(function (t) { return !(t.source === 'auto' && t.raw && notTx(t.raw, t.pkg)); });
+      state.ignored = state.ignored.filter(function (x) { return !P.isPromo((x.title || '') + '. ' + (x.text || '')); });
+      state.promoRemoved = nTx - state.transactions.length;
+      state.promoClean1 = true;
+    }
     if (!state.categories || !state.categories.length) state.categories = DEFAULT_CATS.map(function (c) { return { id: uid(), type: c[0], name: c[1], color: c[2], icon: c[3], key: c[1] }; });
     // "key" guarda o nome original que o reconhecimento automático usa, mesmo se a categoria for renomeada
     state.categories.forEach(function (c) {
@@ -290,7 +304,8 @@
   function ingest(n) {
     var r = P.parseNotification(n, { acceptedApps: state.acceptedApps, rules: state.rules, appRules: state.appRules });
     if (!r.ok) {
-      if (r.unknownApp && !/compra|pix|pagamento|transfer|debito|credito|recebe|r\$/.test(P.norm(n.title + ' ' + n.text))) return 'skip';
+      if (r.promo || P.isPromo((n.title || '') + '. ' + (n.text || ''))) return 'skip'; // propaganda do banco: nem guarda
+      if (r.unknownApp &&!/compra|pix|pagamento|transfer|debito|credito|recebe|r\$/.test(P.norm(n.title + ' ' + n.text))) return 'skip';
       state.ignored.unshift({ id: n.id, pkg: n.pkg, app: n.app, title: n.title, text: n.text, time: n.time, reason: r.reason, unknownApp: !!r.unknownApp });
       return 'ignored';
     }
@@ -2201,5 +2216,9 @@
   render();
   setTimeout(function () { checkUpdate(false); }, 2000);
   setTimeout(handleAppIntent, 300); // aberto por um comprovante compartilhado ou pelo atalho
+  if (state.promoRemoved != null) {
+    var nPromo = state.promoRemoved; delete state.promoRemoved; save();
+    if (nPromo) setTimeout(function () { toast(nPromo === 1 ? 'Apaguei 1 lançamento que era aviso do banco (não era gasto)' : 'Apaguei ' + nPromo + ' lançamentos que eram avisos do banco (não eram gastos)'); }, 1200);
+  }
   requestAnimationFrame(function () { moveInd(); stagger($('view-home')); });
 })();
