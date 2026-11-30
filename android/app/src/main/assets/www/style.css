@@ -402,3 +402,9 @@ label.mini { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
 .pay-h { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 4px 0 8px; }
 .pay-h b { font-variant-numeric: tabular-nums; }
 .pay-list { margin-top: 6px; }
+
+/* Seletor Pessoal / Empresa */
+.monthbar { flex-wrap: wrap; }
+.scope { flex-basis: 100%; display: flex; justify-content: center; gap: 6px; margin-top: 4px; }
+.scope button { padding: 6px 14px; border-radius: 99px; background: var(--surface-2); color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.scope button.on { background: var(--ink); color: var(--bg); }
