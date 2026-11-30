@@ -23,8 +23,8 @@ const cases = [
   ['com.mercadopago.wallet', 'Mercado Pago', 'Pagamento de R$ 45 aprovado em DROGASIL', 'expense', 45, 'Drogasil', 'Saúde'],
   ['br.com.intermedium', 'Meu Porquinho', 'Você guardou R$ 200,00 no Meu Porquinho.', 'saving', 200, 'Meu Porquinho', 'Reserva de emergência'],
   ['br.com.intermedium', 'Resgate', 'Resgate de R$ 50,00 do Meu Porquinho realizado.', 'saving', 50, 'Meu Porquinho', 'Reserva de emergência'],
-  ['br.com.intermedium', 'Compra aprovada', 'Compra no crédito de R$ 9,80 aprovada em 99 MOTO no cartão final 4269.', 'expense', 9.8, '99 Moto', 'Transporte'],
-  ['br.com.intermedium', 'Compra aprovada', 'Compra de R$ 12,40 aprovada em DL*99 TECNOLOGIA no cartão final 1646.', 'expense', 12.4, 'Dl 99 Tecnologia', 'Transporte'],
+  ['br.com.intermedium', 'Compra aprovada', 'Compra no crédito de R$ 9,80 aprovada em 99 MOTO no cartão final 5511.', 'expense', 9.8, '99 Moto', 'Transporte'],
+  ['br.com.intermedium', 'Compra aprovada', 'Compra de R$ 12,40 aprovada em DL*99 TECNOLOGIA no cartão final 3322.', 'expense', 12.4, 'Dl 99 Tecnologia', 'Transporte'],
 ];
 
 let fail = 0;

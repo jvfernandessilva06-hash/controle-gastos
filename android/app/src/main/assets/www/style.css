@@ -376,3 +376,29 @@ label.mini { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
 .amt.sav { color: #4FB89A; }
 .res-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4FB89A; margin-right: 8px; vertical-align: 1px; }
 .seg button.on[data-type="saving"] { color: #4FB89A; }
+
+/* Detalhes do lançamento */
+.det-head { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
+.det-head small { color: var(--muted); font-size: 12.5px; }
+.det-head h2 { text-align: left; margin: 0; font-size: 18px; }
+.det-amount { font-size: 36px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; margin: 10px 0 4px; }
+.det-amount.in { color: var(--in); } .det-amount.sav { color: #4FB89A; }
+.det-rows { background: var(--surface-2); border-radius: 16px; padding: 4px 14px; }
+.det-rows > div { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.det-rows > div:first-child { border-top: 0; }
+.det-rows span { color: var(--muted); flex: none; }
+.det-rows b { font-weight: 600; text-align: right; }
+.det-cat { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Relatórios detalhados */
+.tappable { cursor: pointer; }
+.rep-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.rep-stats div { background: var(--surface); border-radius: 16px; padding: 10px 12px; min-width: 0; }
+.rep-stats small { display: block; font-size: 11.5px; color: var(--muted); }
+.rep-stats b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.rep-bars { height: 160px; margin-top: 0; }
+.pay-g { padding: 8px 0; border-top: 1px solid var(--line); }
+.pay-g:first-of-type { border-top: 0; }
+.pay-h { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 4px 0 8px; }
+.pay-h b { font-variant-numeric: tabular-nums; }
+.pay-list { margin-top: 6px; }

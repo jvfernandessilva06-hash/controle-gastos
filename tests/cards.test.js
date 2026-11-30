@@ -59,8 +59,8 @@ test('Escolher cartão pelo final ou pelo banco', () => {
   assert.strictEqual(C.matchCard(cards, { last4: '9999', bank: 'Nubank' }).id, 'c2');
   assert.strictEqual(C.matchCard(cards, { bank: 'Nubank' }).id, 'c1');
   assert.strictEqual(C.matchCard(cards, { bank: 'Itaú' }), null);
-  const multi = [{ id: 'i', bank: 'Inter', last4: '1646, 4269' }, { id: 'x', bank: 'Inter', last4: '5555' }];
-  assert.strictEqual(C.matchCard(multi, { last4: '4269', bank: 'Inter' }).id, 'i');
+  const multi = [{ id: 'i', bank: 'Inter', last4: '3322, 5511' }, { id: 'x', bank: 'Inter', last4: '5555' }];
+  assert.strictEqual(C.matchCard(multi, { last4: '5511', bank: 'Inter' }).id, 'i');
 });
 
 test('Recorrentes: assinatura mensal sim, corridas de valor variado não', () => {

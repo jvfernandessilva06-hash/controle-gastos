@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>bg</title></head>
+<body>
+<!-- Página invisível usada pelo serviço de notificações: interpreta a notificação com o mesmo código do app
+     e diz se vale avisar "Gasto salvo". Não guarda nada (quem salva é o app ao abrir). -->
+<script src="parser.js"></script>
+<script src="cards.js"></script>
+<script src="pay.js"></script>
+<script>
+  (function () {
+    'use strict';
+    var P = window.GastosParser, Pay = window.GastosPay;
+    var recent = []; // compras já avisadas nesta sessão (para a carteira digital + banco não avisarem duas vezes)
+    function money(v) { return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
+
+    window.bgParse = function (itemJson, dataJson) {
+      var n, st = {};
+      try { n = JSON.parse(itemJson); } catch (e) { return null; }
+      try { st = JSON.parse(dataJson) || {}; } catch (e) { st = {}; }
+      if (st.notifySaved === false) return null;
+      var r = P.parseNotification(n, { acceptedApps: st.acceptedApps || [], rules: st.rules || {}, appRules: st.appRules || {} });
+      if (!r.ok) return null;
+      if ((st.transactions || []).some(function (x) { return x.nid === n.id; })) return null; // já salva antes
+      var t = r.tx;
+      t.pkg = n.pkg;
+      Pay.resolvePayment(t, { cards: st.cards || [], vouchers: st.vouchers || [], appRules: st.appRules || {} });
+      var known = (st.transactions || []).concat(recent);
+      if (Pay.findTwin(t, known)) return null; // a mesma compra já foi lançada/avisada
+      recent.push({ type: t.type, amount: t.amount, date: t.date, pkg: t.pkg, source: 'auto', fromWallet: t.fromWallet });
+      if (recent.length > 50) recent.shift();
+
+      var cats = st.categories || [];
+      var cat = cats.filter(function (c) { return c.type === t.type && c.name === t.category; })[0] ||
+        cats.filter(function (c) { return c.type === t.type && c.key === t.category; })[0];
+      var catName = cat ? cat.name : t.category;
+      var card = t.card && (st.cards || []).filter(function (c) { return c.id === t.card; })[0];
+      var voucher = t.voucher && (st.vouchers || []).filter(function (v) { return v.id === t.voucher; })[0];
+      var pay = voucher ? voucher.name : card ? 'Cartão ' + card.name + (t.installments > 1 ? ' em ' + t.installments + 'x' : '') :
+        t.voucherApp ? 'Vale ' + t.voucherApp : t.credit ? 'Crédito' : '';
+
+      var title = t.type === 'income' ? 'Entrada salva · ' + money(t.amount)
+        : t.type === 'saving' ? (t.dir < 0 ? 'Resgate salvo · ' : 'Guardado na reserva · ') + money(t.amount)
+        : 'Gasto salvo · ' + money(t.amount);
+      var parts = [t.desc, catName, pay].filter(function (x) { return x; });
+      return { notify: true, title: title, text: parts.join(' · ') };
+    };
+    window.bgReady = true;
+  })();
+</script>
+</body>
+</html>

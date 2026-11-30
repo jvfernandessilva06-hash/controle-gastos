@@ -1,5 +1,6 @@
 package br.com.controlegastos;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
@@ -7,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -27,6 +29,9 @@ import java.nio.charset.StandardCharsets;
 public class MainActivity extends Activity {
 
     private static final int REQ_FILE = 42;
+    private static final int REQ_NOTIFY = 43;
+    /** O app está na tela? (o aviso "Gasto salvo" só aparece com o app fechado) */
+    static volatile boolean visible = false;
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
 
@@ -89,11 +94,18 @@ public class MainActivity extends Activity {
         } else {
             registerReceiver(newNotification, f);
         }
+
+        // Android 13+: permissão para o aviso "Gasto salvo"
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        visible = true;
         if (isListenerEnabled()) {
             try {
                 NotificationListenerService.requestRebind(
@@ -101,6 +113,12 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { }
         }
         callJs("window.onNativeEvent && window.onNativeEvent('resume')");
+    }
+
+    @Override
+    protected void onPause() {
+        visible = false;
+        super.onPause();
     }
 
     @Override

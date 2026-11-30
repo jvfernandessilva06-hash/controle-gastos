@@ -31,6 +31,7 @@
           <div><small class="sav" id="savLabel">Guardado</small><b id="totalSaved">R$ 0,00</b></div>
         </div>
         <button class="acct" id="reserveBtn"><span><span class="res-dot"></span>Reserva de emergência</span><b id="reserveVal">R$ 0,00</b></button>
+        <div id="voucherLines"></div>
         <div id="budgetLine"></div>
       </div>
       <div id="setupCard"></div>
@@ -83,8 +84,8 @@
         <div class="card stg span2"><div class="card-h"><h2>Resultado mês a mês</h2><span class="muted-s">entradas − gastos</span></div><div class="table-wrap" id="resultTable"></div>
           <p class="muted" style="margin:10px 0 0">Positivo: entrou mais do que você gastou. Negativo: gastou mais do que entrou. Só fica certo quando os gastos do cartão também estão no app.</p></div>
         <div class="card stg"><div class="card-h"><h2>Distribuição</h2></div><div id="repDonut"></div></div>
-        <div class="card stg"><div class="card-h"><h2>Gastos por dia</h2><span class="muted-s" id="dailyAvg"></span></div><div id="dailyChart"></div></div>
-        <div class="card stg span2"><div class="card-h"><h2>Débito/Pix × Crédito</h2></div><div class="table-wrap" id="payTable"></div></div>
+        <div class="card stg tappable" id="cardTime"><div class="card-h"><h2>Gastos por dia</h2><button class="link">Detalhes</button></div><div class="muted-s" id="dailyAvg" style="margin:-6px 0 8px"></div><div id="dailyChart"></div></div>
+        <div class="card stg span2 tappable" id="cardPay"><div class="card-h"><h2>Débito/Pix × Crédito × Voucher</h2><button class="link">Detalhes</button></div><div class="table-wrap" id="payTable"></div></div>
         <div class="card stg span2"><div class="card-h"><h2>Por categoria</h2></div><div class="table-wrap" id="catTable"></div></div>
         <div class="card stg span2"><div class="card-h"><h2>Estabelecimentos</h2></div><div class="table-wrap" id="merchantTable"></div></div>
         <div class="card stg span2"><div class="card-h"><h2>Entradas</h2></div><div class="table-wrap" id="incomeTable"></div></div>
@@ -122,6 +123,7 @@
       <select id="fPay" aria-label="Pagamento"></select>
     </div>
     <select id="fInst" aria-label="Parcelas"></select>
+    <label class="check" id="teachWrap"><input type="checkbox" id="fTeach" checked> <span id="teachText"></span></label>
     <label class="check" id="resgWrap"><input type="checkbox" id="fResg"> É um resgate <span class="muted-s">(tirei dinheiro da reserva)</span></label>
     <label class="check" id="exclWrap"><input type="checkbox" id="fExcl"> Não contar nos totais <span class="muted-s">(dinheiro que só passou, transferência entre suas contas)</span></label>
     <p class="raw" id="fRaw"></p>
@@ -130,6 +132,17 @@
       <button type="submit" class="btn">Salvar</button>
     </div>
   </form>
+</div>
+
+<!-- Detalhes do lançamento -->
+<div class="sheet-bg" id="detBg">
+  <div class="sheet">
+    <div class="grab"></div>
+    <div id="detBody"></div>
+    <div class="sheet-actions">
+      <button type="button" class="btn" id="detEdit">Editar</button>
+    </div>
+  </div>
 </div>
 
 <!-- Categoria -->
@@ -182,7 +195,7 @@
     <input type="text" id="cName" placeholder="Nome do cartão" maxlength="30" required>
     <div class="row2">
       <select id="cBank" aria-label="Banco"></select>
-      <input type="text" id="cLast4" inputmode="numeric" maxlength="24" placeholder="Finais (1646, 4269)">
+      <input type="text" id="cLast4" inputmode="numeric" maxlength="24" placeholder="Finais (3322, 5511)">
     </div>
     <input type="text" id="cLimit" inputmode="decimal" placeholder="Limite (ex.: 5.000,00)" required>
     <div class="row2">
@@ -204,6 +217,7 @@
 <script src="parser.js"></script>
 <script src="importer.js"></script>
 <script src="cards.js"></script>
+<script src="pay.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

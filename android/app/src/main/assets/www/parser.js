@@ -15,9 +15,27 @@
     { name: 'Santander', match: function (p) { return p.indexOf('com.santander') === 0 || p.indexOf('br.com.santander') === 0; } }
   ];
 
+  // Apps de vale-alimentação/refeição: tudo que vem deles é pago com voucher (mesmo que o texto diga "crédito")
+  var VOUCHER_APPS = [
+    { name: 'Caju', match: function (p, a) { return p.indexOf('caju') >= 0 || a === 'caju'; } },
+    { name: 'Pluxee', match: function (p, a) { return /pluxee|sodexo/.test(p) || a === 'pluxee'; } },
+    { name: 'Alelo', match: function (p, a) { return p.indexOf('alelo') >= 0 || a === 'alelo'; } },
+    { name: 'VR', match: function (p, a) { return /vrbeneficios|br\.com\.vr\./.test(p) || a === 'vr' || a === 'meu vr'; } },
+    { name: 'Ticket', match: function (p, a) { return /edenred|br\.com\.ticket/.test(p) || a === 'ticket'; } },
+    { name: 'Flash', match: function (p, a) { return /flashapp|br\.com\.flash|com\.flash\./.test(p) || a === 'flash'; } },
+    { name: 'iFood Benefícios', match: function (p, a) { return /ifood.?benef/.test(p) || a === 'ifood beneficios'; } }
+  ];
+  // Carteiras digitais (pagamento por aproximação): avisam a mesma compra que o banco/voucher
+  function isWallet(p) { return /walletnfcrel|google\.android\.apps\.wallet|samsung\.android\.spay|samsungpay/.test(p); }
+  function voucherFor(pkg, app) {
+    var p = String(pkg || '').toLowerCase(), a = norm(app || '').trim();
+    for (var i = 0; i < VOUCHER_APPS.length; i++) if (VOUCHER_APPS[i].match(p, a)) return VOUCHER_APPS[i].name;
+    return null;
+  }
+
   var EXPENSE_CATEGORIES = ['Alimentação', 'Mercado', 'Transporte', 'Combustível', 'Casa', 'Saúde', 'Contas', 'Assinaturas',
     'Compras', 'Lazer', 'Educação', 'Cuidados pessoais', 'Pets', 'Viagem', 'Pix/Transferência', 'Outros'];
-  var INCOME_CATEGORIES = ['Salário', 'Pix/Transferência', 'Estorno', 'Rendimentos', 'Outros'];
+  var INCOME_CATEGORIES = ['Salário', 'Benefício', 'Pix/Transferência', 'Estorno', 'Rendimentos', 'Outros'];
 
   var CATEGORY_KEYWORDS = [
     ['Combustível', ['posto', 'shell', 'ipiranga', 'petrobras', 'br mania', 'combustivel', 'gasolina', 'auto posto']],
@@ -98,7 +116,7 @@
   function extractMerchant(full, type) {
     // Remove o trecho do valor para não confundir
     var t = full.replace(/\s+/g, ' ');
-    var stops = '(?=\\s+(?:para o|no cart|com o|com cart|no seu|no valor|no dia|às|as \\d|em \\d|foi|via|usando|final|de R\\$|recebid|estornad|realizad|aprovad|efetuad)|[.,;!\\n|]|$)';
+    var stops = '(?=\\s+(?:para o|no cart|com o|com cart|com seu|com sua|no seu|no valor|no dia|às|as \\d|em \\d|foi|via|usando|final|de R\\$|recebid|estornad|realizad|aprovad|efetuad)|[.,;!\\n|]|$)';
     var patterns = type === 'income'
       ? [new RegExp('(?:de|enviado por|enviada por|por)\\s+(?!R\\s?\\$)([A-ZÀ-Úa-zà-ú0-9][^.,;!|]{1,60}?)' + stops, 'i')]
       : [
@@ -158,10 +176,39 @@
    * opts = { acceptedApps: [pkg], rules: {merchant: category} }
    * Retorna { ok: true, tx } ou { ok: false, reason }
    */
+  /** Valor em qualquer formato: "64,00", "1.234,56" ou o inglês das carteiras "64.00", "1,234.56". */
+  function parseAmountAny(s) {
+    s = String(s).replace(/\s/g, '');
+    if (/^\d{1,3}(,\d{3})*\.\d{2}$/.test(s)) return parseFloat(s.replace(/,/g, ''));
+    return parseBRL(s);
+  }
+
+  /** Notificação da carteira digital: título = estabelecimento, texto = "R$64.00 with Caju Crédito ••7788". */
+  function parseWallet(n, opts) {
+    var full = (n.title ? n.title + '. ' : '') + (n.text || '');
+    var m = full.match(/R\s?\$\s?(\d[\d.,]*\d|\d)/);
+    if (!m) return { ok: false, reason: 'valor não encontrado' };
+    var amount = parseAmountAny(m[1]);
+    if (!(amount > 0)) return { ok: false, reason: 'valor inválido' };
+    var low = norm(full);
+    if (/recusad|negad|declined|failed|nao aprovad/.test(low)) return { ok: false, reason: 'transação recusada/cancelada' };
+    if (/estorno|reembolso|refund/.test(low)) return { ok: false, reason: 'estorno avisado pela carteira (o banco avisa também)' };
+    var l4 = full.match(/(?:[•*·]+|final)\s?(\d{4})/i);
+    var label = String(n.text || '').replace(/^.*?\b(?:with|com)\s+/i, '').replace(/\s*(?:[•*·]+|final)\s?\d{4}.*$/i, '').trim();
+    var desc = cleanName(n.title || '') || 'Compra por aproximação';
+    return { ok: true, tx: { type: 'expense', amount: Math.round(amount * 100) / 100, desc: desc,
+      category: guessCategory(desc, n.title || '', 'expense', opts.rules), date: n.time || Date.now(),
+      bank: label || 'Carteira digital', source: 'auto', fromWallet: true, last4: l4 ? l4[1] : '', raw: full.slice(0, 300) } };
+  }
+
   function parseNotification(n, opts) {
     opts = opts || {};
-    var bank = bankFor(n.pkg);
-    var accepted = (opts.acceptedApps || []).indexOf(n.pkg) >= 0;
+    var pkgLow = String(n.pkg || '').toLowerCase();
+    if (isWallet(pkgLow)) return parseWallet(n, opts);
+    var voucherApp = voucherFor(n.pkg, n.app);
+    var rule = opts.appRules && opts.appRules[n.pkg];
+    var bank = bankFor(n.pkg) || voucherApp;
+    var accepted = (opts.acceptedApps || []).indexOf(n.pkg) >= 0 || !!rule;
     if (!bank && !accepted) return { ok: false, reason: 'app não é um banco conhecido', unknownApp: true };
 
     var full = (n.title ? n.title + '. ' : '') + (n.text || '');
@@ -178,6 +225,32 @@
       return { ok: false, reason: 'fatura do cartão (as compras já são registradas uma a uma)' };
     }
 
+    // Vale-alimentação/refeição: compra paga com o voucher, ou recarga do benefício
+    if (voucherApp || (rule && /^voucher:/.test(rule.pay || ''))) {
+      var vb = full.match(/saldo\s+(?:em|de|do|da|no|na)?\s*([A-Za-zÀ-ú ]{3,30}?)\s*(?:é|e|eh|:|=)\s*R\s?\$\s?(\d[\d.,]*)/i);
+      var vType = rule && rule.type ? rule.type
+        : (/benefici|recarga|creditad|caiu|depositad|disponibilizad|adicionad|recebeu/.test(low) && !/compra|pagamento aprovado|aprovad/.test(low)) ? 'income'
+        : (EXPENSE_RE.test(low) ? 'expense' : null);
+      if (!vType) return { ok: false, reason: 'não parece compra nem recarga do vale' };
+      var vf = extractMerchant(full, vType === 'income' ? 'expense' : vType);
+      var vDesc = vType === 'income' ? 'Recarga ' + (voucherApp || n.app || 'do vale') : (vf.name || cleanName(n.title || '') || 'Compra no vale');
+      var vCat = vType === 'income' ? 'Benefício' : guessCategory(vDesc, full, 'expense', opts.rules);
+      if (vType === 'expense' && vCat === 'Outros') vCat = 'Alimentação';
+      var vtx = { type: vType, amount: Math.round(amount * 100) / 100, desc: vDesc, category: vCat, date: n.time || Date.now(),
+        bank: voucherApp || n.app || n.pkg, source: 'auto', voucherApp: voucherApp || n.app || n.pkg, raw: full.slice(0, 300) };
+      var l4v = low.match(/final\s*(\d{4})|[•*]+\s?(\d{4})/);
+      if (l4v) vtx.last4 = l4v[1] || l4v[2];
+      if (vb) vtx.balanceHint = { label: titleCase(vb[1].trim()), value: parseBRL(vb[2]) };
+      return { ok: true, tx: vtx };
+    }
+
+    // Regra ensinada pelo usuário: ele já disse se o app avisa gasto, entrada ou dinheiro guardado
+    if (rule && rule.type === 'saving') {
+      return { ok: true, tx: { type: 'saving', dir: /resgat|retirou|retirada/.test(low) ? -1 : 1, amount: Math.round(amount * 100) / 100,
+        desc: cleanName(n.title || '') || n.app || 'Reserva', category: 'Reserva de emergência', date: n.time || Date.now(),
+        bank: n.app || n.pkg, source: 'auto', raw: full.slice(0, 300) } };
+    }
+
     // Dinheiro guardado/resgatado (porquinho, caixinha, CDB...): vai para a reserva, não é gasto nem entrada
     if (SAVE_RE.test(low) && !/compra|cartao/.test(low)) {
       var resgate = /resgat|retirou|retirada|tirou/.test(low);
@@ -187,7 +260,8 @@
     }
 
     var type = null;
-    if (INCOME_RE.test(low)) type = 'income';
+    if (rule && (rule.type === 'expense' || rule.type === 'income')) type = rule.type;
+    else if (INCOME_RE.test(low)) type = 'income';
     else if (EXPENSE_RE.test(low)) type = 'expense';
     if (!type) {
       if (LIMIT_ONLY_RE.test(low)) return { ok: false, reason: 'aviso de saldo/limite' };
@@ -253,6 +327,9 @@
     parseBRL: parseBRL,
     bankFor: bankFor,
     paymentInfo: paymentInfo,
+    voucherFor: voucherFor,
+    isWallet: isWallet,
+    VOUCHERS: VOUCHER_APPS.map(function (v) { return v.name; }),
     norm: norm,
     BANKS: BANKS.map(function (b) { return b.name; }),
     EXPENSE_CATEGORIES: EXPENSE_CATEGORIES,

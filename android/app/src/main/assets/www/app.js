@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var P = window.GastosParser, I = window.GastosImporter, C = window.GastosCards, IC = window.GastosIcons;
+  var P = window.GastosParser, I = window.GastosImporter, C = window.GastosCards, IC = window.GastosIcons, Pay = window.GastosPay;
   var $ = function (id) { return document.getElementById(id); };
   var $$ = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -44,7 +44,7 @@
     ['expense', 'Pets', '#B45309', 'paw'], ['expense', 'Viagem', '#06B6D4', 'plane'], ['expense', 'Pix/Transferência', '#8C8178', 'transfer'],
     ['expense', 'Outros', '#6E655D', 'dots'],
     ['income', 'Salário', '#22C55E', 'briefcase'], ['income', 'Pix/Transferência', '#14B8A6', 'transfer'], ['income', 'Estorno', '#38BDF8', 'refund'],
-    ['income', 'Rendimentos', '#A855F7', 'chart'], ['income', 'Outros', '#6E655D', 'dots'],
+    ['income', 'Rendimentos', '#A855F7', 'chart'], ['income', 'Benefício', '#F2A93B', 'gift'], ['income', 'Outros', '#6E655D', 'dots'],
     ['saving', 'Reserva de emergência', '#4FB89A', 'umbrella']
   ];
   var PALETTE = ['#EC4899', '#8B5CF6', '#4F46E5', '#BE185D', '#F43F5E', '#FB7185', '#22C55E', '#F97316', '#EAB308', '#F59E0B',
@@ -57,7 +57,9 @@
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function migrate() {
     ['ruleLabels', 'rules'].forEach(function (k) { if (!state[k]) state[k] = {}; });
-    ['imports', 'cards', 'ignored', 'acceptedApps', 'transactions'].forEach(function (k) { if (!state[k]) state[k] = []; });
+    ['imports', 'cards', 'vouchers', 'ignored', 'acceptedApps', 'transactions'].forEach(function (k) { if (!state[k]) state[k] = []; });
+    if (!state.appRules) state.appRules = {};
+    if (state.notifySaved == null) state.notifySaved = true;
     if (!state.categories || !state.categories.length) state.categories = DEFAULT_CATS.map(function (c) { return { id: uid(), type: c[0], name: c[1], color: c[2], icon: c[3], key: c[1] }; });
     // "key" guarda o nome original que o reconhecimento automático usa, mesmo se a categoria for renomeada
     state.categories.forEach(function (c) {
@@ -68,7 +70,8 @@
     });
     // Quem já usava o app ganha a categoria de reserva
     DEFAULT_CATS.forEach(function (d) {
-      if (d[0] === 'saving' && !state.categories.some(function (c) { return c.type === 'saving'; })) {
+      var exists = state.categories.some(function (c) { return c.type === d[0] && (c.key === d[1] || c.name === d[1]); });
+      if (!exists && (d[0] === 'saving' ? !state.categories.some(function (c) { return c.type === 'saving'; }) : d[1] === 'Benefício')) {
         state.categories.push({ id: uid(), type: d[0], name: d[1], color: d[2], icon: d[3], key: d[1] });
       }
     });
@@ -95,10 +98,32 @@
   }
   function catsOf(type) { return state.categories.filter(function (c) { return c.type === type; }); }
   migrate();
-  if (!native && !state.transactions.length && !localStorage.getItem('cg-demo4')) seedDemo();
+  if (!native && !state.transactions.length && !localStorage.getItem('cg-demo5')) seedDemo();
 
   function save() { bridge.saveData(JSON.stringify(state)); }
   function cardById(id) { return state.cards.find(function (c) { return c.id === id; }); }
+  function voucherById(id) { return state.vouchers.find(function (v) { return v.id === id; }); }
+  /** Chave da forma de pagamento: 'account', 'card:<id>', 'voucher:<id>' (ou 'credit'/'vale' sem cadastro). */
+  function payKey(t) {
+    if (t.voucher) return 'voucher:' + t.voucher;
+    if (t.card) return 'card:' + t.card;
+    if (t.voucherApp) return 'vale';
+    return t.credit ? 'credit' : 'account';
+  }
+  function payLabel(t, short) {
+    var v = t.voucher && voucherById(t.voucher), c = t.card && cardById(t.card);
+    if (v) return (short ? '' : 'Voucher ') + v.name;
+    if (c) return (short ? '' : 'Cartão ') + c.name + (t.installments > 1 ? ' em ' + t.installments + 'x' : '') + (t.parcel ? ' · parcela ' + t.parcel.k + '/' + t.parcel.n : '');
+    if (t.voucherApp) return 'Vale ' + t.voucherApp;
+    if (t.credit) return 'Crédito';
+    return short ? '' : 'Conta / Pix / débito';
+  }
+  /** Opções de forma de pagamento para selects (lançamento, filtros, regras). */
+  function payOptions(selected, first) {
+    return (first || '<option value="account">Conta / Pix / débito / dinheiro</option>') +
+      state.cards.map(function (c) { var k = 'card:' + c.id; return '<option value="' + k + '"' + (k === selected ? ' selected' : '') + '>Cartão de crédito ' + esc(c.name) + '</option>'; }).join('') +
+      state.vouchers.map(function (v) { var k = 'voucher:' + v.id; return '<option value="' + k + '"' + (k === selected ? ' selected' : '') + '>Voucher ' + esc(v.name) + '</option>'; }).join('');
+  }
   function linkCard(tx) {
     if (!tx.credit || tx.card) return;
     var c = C.matchCard(state.cards, { last4: tx.last4, bank: tx.bank });
@@ -137,7 +162,7 @@
     var end = new Date(state.balance.date); end.setHours(23, 59, 59, 999);
     var v = state.balance.value;
     state.transactions.forEach(function (t) {
-      if (t.card || t.credit || t.date <= end.getTime()) return;
+      if (!Pay.isAccount(t) || t.date <= end.getTime()) return; // crédito e voucher não mexem na conta
       if (t.type === 'saving') v -= (t.dir || 1) * t.amount; // guardar tira da conta, resgatar devolve
       else v += t.type === 'income' ? t.amount : -t.amount;
     });
@@ -181,6 +206,35 @@
       return false;
     });
   }
+  /** Saldo que o próprio app do vale informou ("seu saldo é R$ X") vira o saldo do voucher. */
+  function applyBalanceHint(t) {
+    if (!t.balanceHint) return;
+    var v = t.voucher && voucherById(t.voucher);
+    if (v && (!v.balance || t.date >= v.balance.date)) v.balance = { value: t.balanceHint.value, date: t.date };
+    delete t.balanceHint;
+  }
+  /**
+   * Transforma uma notificação capturada em lançamento.
+   * Retorna 'added', 'merged' (era a mesma compra de outra notificação), 'ignored' ou 'skip'.
+   */
+  function ingest(n) {
+    var r = P.parseNotification(n, { acceptedApps: state.acceptedApps, rules: state.rules, appRules: state.appRules });
+    if (!r.ok) {
+      if (r.unknownApp && !/compra|pix|pagamento|transfer|debito|credito|recebe|r$/.test(P.norm(n.title + ' ' + n.text))) return 'skip';
+      state.ignored.unshift({ id: n.id, pkg: n.pkg, app: n.app, title: n.title, text: n.text, time: n.time, reason: r.reason, unknownApp: !!r.unknownApp });
+      return 'ignored';
+    }
+    var tx = r.tx;
+    tx.nid = n.id; tx.pkg = n.pkg;
+    tx.category = resolveCat(tx.category, tx.type);
+    Pay.resolvePayment(tx, state);
+    var twin = Pay.findTwin(tx, state.transactions);
+    if (twin) { Pay.mergeTwin(twin, tx); applyBalanceHint(twin); return 'merged'; }
+    tx.id = uid();
+    state.transactions.push(tx);
+    applyBalanceHint(tx);
+    return 'added';
+  }
   function processPending() {
     var items;
     try { items = JSON.parse(bridge.takePending() || '[]'); } catch (e) { items = []; }
@@ -189,18 +243,7 @@
     items.forEach(function (n) {
       if (state.transactions.some(function (t) { return t.nid === n.id; })) return;
       if (state.ignored.some(function (x) { return x.id === n.id; })) return;
-      var r = P.parseNotification(n, { acceptedApps: state.acceptedApps, rules: state.rules });
-      if (!r.ok) {
-        if (r.unknownApp && !/compra|pix|pagamento|transfer|debito|credito|recebe/.test(P.norm(n.title + ' ' + n.text))) return;
-        state.ignored.unshift({ id: n.id, pkg: n.pkg, app: n.app, title: n.title, text: n.text, time: n.time, reason: r.reason, unknownApp: !!r.unknownApp });
-        return;
-      }
-      if (isDuplicate(r.tx)) return;
-      r.tx.id = uid(); r.tx.nid = n.id; r.tx.pkg = n.pkg;
-      r.tx.category = resolveCat(r.tx.category, r.tx.type);
-      linkCard(r.tx);
-      state.transactions.push(r.tx);
-      added++;
+      if (ingest(n) === 'added') added++;
     });
     state.ignored = state.ignored.slice(0, 100);
     save();
@@ -229,9 +272,11 @@
     });
   }
   var lastGo = 0;
+  var navHistory = []; // abas visitadas, para o "voltar" levar à tela anterior
   function go(v, opts) {
     opts = opts || {};
     if (v === view && !opts.force) { render(); return; }
+    if (!opts.back && v !== view) { navHistory.push(view); if (navHistory.length > 30) navHistory.shift(); }
     var dir = ORDER.indexOf(v) >= ORDER.indexOf(view) ? 1 : -1;
     var from = $('view-' + view), to = $('view-' + v);
     var rapid = Date.now() - lastGo < 450; // trocando rápido: só um fade curto, sem cascata
@@ -262,7 +307,9 @@
     var SKIP = '.cc-strip, .table-wrap, .chips, input, select, textarea, .donut, .daily, .inv-chart, .colors, .filter-panel';
     root.addEventListener('touchstart', function (e) {
       if (pageStack.length || document.querySelector('.sheet-bg.open') || e.target.closest(SKIP)) return;
-      var t = e.touches[0]; sw = { x: t.clientX, y: t.clientY, t: Date.now(), axis: null, dx: 0 };
+      var t = e.touches[0];
+      if (t.clientX < 32 || t.clientX > innerWidth - 32) return; // começa na borda = gesto de voltar do sistema
+      sw = { x: t.clientX, y: t.clientY, t: Date.now(), axis: null, dx: 0 };
     }, { passive: true });
     root.addEventListener('touchmove', function (e) {
       if (!sw) return;
@@ -290,7 +337,11 @@
       }
     }
     root.addEventListener('touchend', end);
-    root.addEventListener('touchcancel', end);
+    // Cancelado (ex.: o sistema assumiu o gesto): volta para o lugar, sem trocar de aba
+    root.addEventListener('touchcancel', function () {
+      if (!sw) return;
+      var el = $('view-' + view); sw = null; el.style.transform = ''; el.style.opacity = '';
+    });
   })();
 
   /* ================= Páginas (deslizam da direita) ================= */
@@ -308,7 +359,6 @@
     anim(pg, [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 320, easing: EASE_SHEET });
     var v = $('views'); v.classList.add('pushed'); v.style.transform = 'translateX(-18%)'; v.style.opacity = '.4';
     $('addBtn').classList.add('hide');
-    edgeSwipe(pg);
   }
   function closePage() {
     var p = pageStack.pop(); if (!p) return;
@@ -468,6 +518,21 @@
     $('totalOut').textContent = money(out);
     $('totalSaved').textContent = money(saved);
     $('reserveVal').textContent = money(reserveTotal());
+    $('voucherLines').innerHTML = state.vouchers.map(function (v) {
+      var b = Pay.voucherBalance(v, state.transactions);
+      return '<button class="acct" data-vbal="' + v.id + '"><span><span class="res-dot" style="background:var(--accent)"></span>' + esc(v.name) +
+        (v.rechargeDay ? ' <span class="muted-s">· recarga dia ' + v.rechargeDay + '</span>' : '') + '</span><b' + (b < 0 ? ' style="color:var(--out)"' : '') + '>' + money(b) + '</b></button>';
+    }).join('');
+    $$('[data-vbal]', $('voucherLines')).forEach(function (bt) {
+      bt.onclick = function () {
+        var v = voucherById(bt.dataset.vbal), cur = Pay.voucherBalance(v, state.transactions);
+        var x = prompt('Saldo atual do ' + v.name + ':', cur.toFixed(2).replace('.', ','));
+        if (x == null) return;
+        var n = P.parseBRL(x.replace(/R\$\s?/, ''));
+        if (!isFinite(n)) { toast('Valor inválido'); return; }
+        v.balance = { value: n, date: Date.now() }; save(); render(); toast('Saldo do voucher atualizado');
+      };
+    });
     var b = state.budget;
     if (b > 0) {
       var p = out / b * 100;
@@ -500,8 +565,8 @@
   }
 
   function txRow(t) {
-    var d = new Date(t.date), cc = t.card && cardById(t.card);
-    var sub = esc(t.category) + ' · ' + dm(d) + (cc ? ' · ' + esc(cc.name) + (t.installments > 1 ? ' ' + t.installments + 'x' : '') : '') + (t.excluded ? ' · fora dos totais' : '');
+    var d = new Date(t.date), pl = payLabel(t, true);
+    var sub = esc(t.category) + ' · ' + dm(d) + (pl ? ' · ' + esc(pl) : '') + (t.excluded ? ' · fora dos totais' : '');
     var amt;
     if (t.type === 'saving') { sub = (t.dir < 0 ? 'Resgate · ' : 'Guardado · ') + sub; amt = '<div class="amt sav">' + (t.dir < 0 ? '− ' : '+ ') + money(t.amount) + '</div>'; }
     else amt = '<div class="amt ' + (t.type === 'income' ? 'in' : '') + '">' + (t.type === 'income' ? '+ ' : '') + money(t.amount) + '</div>';
@@ -510,9 +575,31 @@
   }
   function bindRows(el) {
     $$('.tx[data-id]', el).forEach(function (r) {
-      r.onclick = function () { var t = state.transactions.find(function (x) { return x.id === r.dataset.id; }); if (t) openTx(t); };
+      r.onclick = function () { var t = state.transactions.find(function (x) { return x.id === r.dataset.id; }); if (t) openDetail(t); };
     });
   }
+  /** Tela só de leitura: quanto, quando, com o que pagou, onde e categoria. Editar fica num botão separado. */
+  function openDetail(t) {
+    var d = new Date(t.date), c = catOf(t.category, t.type);
+    var when = d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+    var time = d.getHours() || d.getMinutes() ? ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+    var kind = t.type === 'income' ? 'Entrada' : t.type === 'saving' ? (t.dir < 0 ? 'Resgate da reserva' : 'Guardado na reserva') : 'Gasto';
+    var payTxt = t.type === 'saving' ? 'Conta → reserva' : payLabel(t);
+    var rows = [
+      ['Valor', '<b class="' + (t.type === 'income' ? 'in' : t.type === 'saving' ? 'sav' : '') + '">' + money(t.amount) + '</b>' +
+        (t.installments > 1 ? ' <span class="muted-s">(' + t.installments + 'x de ' + money(t.amount / t.installments) + ')</span>' : '')],
+      [t.type === 'income' ? 'Recebido em' : 'Pago em', when.charAt(0).toUpperCase() + when.slice(1) + time],
+      [t.type === 'income' ? 'Entrou em' : 'Pago com', esc(payTxt)],
+      ['Categoria', '<span class="det-cat">' + ci(c.icon, c.color, 'sm') + esc(t.category) + '</span>']
+    ];
+    if (t.excluded) rows.push(['Totais', 'Não conta nos totais do mês']);
+    $('detBody').innerHTML = '<div class="det-head">' + ci(c.icon, c.color, 'big') + '<div><small>' + kind + '</small><h2>' + esc(t.desc || t.category) + '</h2></div></div>' +
+      '<div class="det-amount ' + (t.type === 'income' ? 'in' : t.type === 'saving' ? 'sav' : '') + '">' + (t.type === 'income' ? '+ ' : '') + money(t.amount) + '</div>' +
+      '<div class="det-rows">' + rows.slice(1).map(function (r) { return '<div><span>' + r[0] + '</span><b>' + r[1] + '</b></div>'; }).join('') + '</div>';
+    $('detEdit').onclick = function () { hideSheet('detBg', function () { openTx(t); }); };
+    showSheet('detBg');
+  }
+  sheetClosers.detBg = function () { hideSheet('detBg'); };
 
   /* ---------- Lançamentos ---------- */
   function openList(f) {
@@ -534,9 +621,8 @@
     $('fltMerchant').innerHTML = '<option value="">Todos os estabelecimentos</option>' + mk.map(function (k) {
       return '<option value="' + esc(k) + '"' + (k === filters.merchant ? ' selected' : '') + '>' + esc(merchants[k]) + '</option>';
     }).join('');
-    $('fltPay').innerHTML = '<option value="">Toda forma de pagamento</option><option value="account"' + (filters.pay === 'account' ? ' selected' : '') + '>Conta / débito / Pix</option>' +
-      state.cards.map(function (c) { return '<option value="' + c.id + '"' + (filters.pay === c.id ? ' selected' : '') + '>Cartão ' + esc(c.name) + '</option>'; }).join('');
-    $('fltPay').style.display = state.cards.length ? '' : 'none';
+    $('fltPay').innerHTML = '<option value="">Toda forma de pagamento</option>' + payOptions(filters.pay, '<option value="account"' + (filters.pay === 'account' ? ' selected' : '') + '>Conta / Pix / débito</option>');
+    $('fltPay').style.display = state.cards.length || state.vouchers.length ? '' : 'none';
     ['fltCat', 'fltMerchant', 'fltPay'].forEach(function (id) { $(id).classList.toggle('active', !!$(id).value); });
     var n = (filters.cat ? 1 : 0) + (filters.merchant ? 1 : 0) + (filters.pay ? 1 : 0);
     $('filterCount').textContent = n ? n : '';
@@ -547,8 +633,7 @@
       if (filters.type !== 'all' && t.type !== filters.type) return false;
       if (filters.cat && t.category !== filters.cat) return false;
       if (filters.merchant && P.merchantKey(t.desc) !== filters.merchant) return false;
-      if (filters.pay === 'account' && t.card) return false;
-      if (filters.pay && filters.pay !== 'account' && t.card !== filters.pay) return false;
+      if (filters.pay && payKey(t) !== filters.pay) return false;
       if (q && P.norm(t.desc + ' ' + t.category).indexOf(q) < 0) return false;
       return true;
     }).sort(function (a, b) { return b.date - a.date; });
@@ -607,17 +692,20 @@
     var pay = { account: { label: 'Conta (débito/Pix)', n: 0, v: 0, icon: 'bank', color: '#14B8A6' } };
     txs.forEach(function (t) {
       if (t.type !== 'expense') return;
-      var k = t.card && cardById(t.card) ? t.card : (t.credit ? 'credit' : 'account');
+      var k = payKey(t);
       if (!pay[k]) {
-        var cc = cardById(k);
-        pay[k] = { label: cc ? 'Crédito · ' + cc.name : 'Crédito (sem cartão)', n: 0, v: 0, icon: 'card', color: cc ? cc.color : '#6B7280' };
+        var cc = t.card && cardById(t.card), vv = t.voucher && voucherById(t.voucher);
+        pay[k] = cc ? { label: 'Crédito · ' + cc.name, icon: 'card', color: cc.color }
+          : vv ? { label: 'Voucher · ' + vv.name, icon: 'utensils', color: '#4FB89A' }
+          : { label: payLabel(t), icon: t.voucherApp ? 'utensils' : 'card', color: '#6E655D' };
+        pay[k].n = 0; pay[k].v = 0;
       }
       pay[k].n++; pay[k].v += t.amount;
     });
     var pk = Object.keys(pay).filter(function (k) { return pay[k].n; }).sort(function (a, b) { return pay[b].v - pay[a].v; });
     $('payTable').innerHTML = pk.length ? table(pk.map(function (k) {
       var o = pay[k];
-      return '<tr data-pay="' + (k === 'credit' ? '' : k) + '"><td><div class="name">' + ci(o.icon, o.color, 'sm') + '<span>' + esc(o.label) + '</span></div></td><td class="r">' + o.n + '</td><td class="r">' + money(o.v) + '</td><td class="r">' + pctStr(o.v, out) + '</td></tr>';
+      return '<tr data-pay="' + (k === 'credit' || k === 'vale' ? '' : k) + '"><td><div class="name">' + ci(o.icon, o.color, 'sm') + '<span>' + esc(o.label) + '</span></div></td><td class="r">' + o.n + '</td><td class="r">' + money(o.v) + '</td><td class="r">' + pctStr(o.v, out) + '</td></tr>';
     }).join(''), '<th>Forma</th><th class="r">Qtd</th><th class="r">Total</th><th class="r">%</th>') : '<div class="empty">Sem gastos.</div>';
     $$('#payTable tbody tr').forEach(function (tr) { tr.onclick = function () { if (tr.dataset.pay) openList({ type: 'expense', pay: tr.dataset.pay }); }; });
     var by = {};
@@ -668,6 +756,121 @@
       c.addEventListener('pointermove', t); c.addEventListener('click', t); c.addEventListener('pointerleave', hideTip);
     });
   }
+
+
+  /* ================= Relatórios detalhados ================= */
+  function expensesOf(txs) { return counted(txs).filter(function (t) { return t.type === 'expense'; }); }
+  function sumOf(txs) { return txs.reduce(function (s, t) { return s + t.amount; }, 0); }
+  function barsHTML(items, sel) { // items: [{label, value, key, tip}]
+    var max = Math.max.apply(null, items.map(function (i) { return i.value; }).concat([1]));
+    return '<div class="inv-chart rep-bars">' + items.map(function (i, n) {
+      return '<div class="col' + (i.key === sel ? ' sel' : '') + '" data-n="' + n + '"><i style="height:' + (i.value / max * 100) + '%"></i><b>' + esc(i.label) + '</b></div>';
+    }).join('') + '</div>';
+  }
+  function bindBars(el, items) {
+    $$('.rep-bars .col', el).forEach(function (c) {
+      var i = items[+c.dataset.n];
+      function t(ev) { showTip(ev, '<b>' + money(i.value) + '</b><span>' + esc(i.tip || i.label) + '</span>'); }
+      c.addEventListener('pointermove', t); c.addEventListener('click', t); c.addEventListener('pointerleave', hideTip);
+    });
+  }
+  function statRow(list) {
+    return '<div class="rep-stats">' + list.map(function (x) { return '<div><small>' + x[0] + '</small><b>' + x[1] + '</b></div>'; }).join('') + '</div>';
+  }
+  function startOfWeek(ts) { var d = new Date(ts); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
+
+  /** Gastos ao longo do tempo: por dia (mês aberto), por semana (12 semanas) e por mês (12 meses). */
+  function openTimePage() {
+    var mode = 'day';
+    openPage('Gastos ao longo do tempo', function (body) {
+      var exp = expensesOf(state.transactions), items = [], rows = [], stats = [];
+      var mName = cursor.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+      if (mode === 'day') {
+        var days = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate(), now = new Date();
+        var inMonth = exp.filter(function (t) { return sameMonth(t.date, cursor); });
+        for (var d = 1; d <= days; d++) {
+          var dt = inMonth.filter(function (t) { return new Date(t.date).getDate() === d; });
+          items.push({ label: d % 5 === 0 || d === 1 ? String(d) : '', value: sumOf(dt), tip: dm(new Date(cursor.getFullYear(), cursor.getMonth(), d)) });
+          if (dt.length) rows.push({ k: new Date(cursor.getFullYear(), cursor.getMonth(), d).getTime(), label: new Date(cursor.getFullYear(), cursor.getMonth(), d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }), n: dt.length, v: sumOf(dt) });
+        }
+        var elapsed = sameMonth(now, cursor) ? now.getDate() : days, tot = sumOf(inMonth), top = rows.slice().sort(function (a, b) { return b.v - a.v; })[0];
+        stats = [['Total em ' + mName.split(' ')[0], money(tot)], ['Média por dia', money(tot / elapsed)], ['Dia mais caro', top ? top.label + ' · ' + money(top.v) : '—']];
+        rows.reverse();
+      } else if (mode === 'week') {
+        var w0 = startOfWeek(Date.now());
+        for (var i = 11; i >= 0; i--) {
+          var a = new Date(w0); a.setDate(a.getDate() - i * 7); var b = new Date(a); b.setDate(b.getDate() + 7);
+          var wt = exp.filter(function (t) { return t.date >= a.getTime() && t.date < b.getTime(); });
+          var e = new Date(b.getTime() - 1);
+          items.push({ label: dm(a).slice(0, 5), value: sumOf(wt), tip: dm(a) + ' a ' + dm(e) });
+          rows.push({ label: dm(a) + ' – ' + dm(e), n: wt.length, v: sumOf(wt) });
+        }
+        var withW = items.filter(function (x) { return x.value > 0; }), avgW = withW.length ? sumOf(withW.map(function (x) { return { amount: x.value }; })) / withW.length : 0;
+        stats = [['Esta semana', money(items[11].value)], ['Média por semana', money(avgW)], ['Semana passada', money(items[10].value)]];
+        rows.reverse();
+      } else {
+        for (var j = 11; j >= 0; j--) {
+          var md = new Date(cursor.getFullYear(), cursor.getMonth() - j, 1);
+          var mt = exp.filter(function (t) { return sameMonth(t.date, md); });
+          var lbl = md.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+          items.push({ label: lbl, value: sumOf(mt), tip: md.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }), key: j === 0 ? 'cur' : '' });
+          rows.push({ label: md.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }), n: mt.length, v: sumOf(mt), m: md.getTime() });
+        }
+        var withData = items.filter(function (x) { return x.value > 0; });
+        stats = [['Este mês', money(items[11].value)], ['Média por mês', money(withData.length ? sumOf(withData.map(function (x) { return { amount: x.value }; })) / withData.length : 0)], ['Mês anterior', money(items[10].value)]];
+        rows.reverse();
+      }
+      body.innerHTML = '<div class="seg tabs-seg">' + [['day', 'Dia'], ['week', 'Semana'], ['month', 'Mês']].map(function (o) {
+          return '<button data-m="' + o[0] + '" class="' + (mode === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>' +
+        statRow(stats) + '<div class="card">' + barsHTML(items, mode === 'month' ? 'cur' : '') + '</div>' +
+        '<div class="card"><div class="table-wrap">' + (rows.length ? table(rows.map(function (r) {
+          return '<tr' + (r.m ? ' data-m="' + r.m + '"' : '') + '><td>' + esc(r.label.charAt(0).toUpperCase() + r.label.slice(1)) + '</td><td class="r">' + r.n + '</td><td class="r">' + money(r.v) + '</td></tr>';
+        }).join(''), '<th>' + (mode === 'day' ? 'Dia' : mode === 'week' ? 'Semana' : 'Mês') + '</th><th class="r">Gastos</th><th class="r">Total</th>') : '<div class="empty">Sem gastos.</div>') + '</div></div>';
+      bindBars(body, items);
+      $$('.seg button', body).forEach(function (b) { b.onclick = function () { mode = b.dataset.m; refreshPages(); }; });
+      $$('tr[data-m]', body).forEach(function (tr) { tr.onclick = function () { cursor = new Date(+tr.dataset.m); mode = 'day'; refreshPages(); render(); }; });
+    });
+  }
+
+  /** Formas de pagamento: totais do mês, mês a mês e os lançamentos de cada uma. */
+  function openPayPage() {
+    var open = null;
+    openPage('Formas de pagamento', function (body) {
+      var exp = expensesOf(monthTx()), tot = sumOf(exp), groups = {};
+      exp.forEach(function (t) {
+        var k = payKey(t);
+        var g = groups[k] || (groups[k] = { k: k, label: payLabel(t).replace(/ em \d+x.*$/, '').replace(/ · parcela.*$/, ''), list: [] });
+        g.list.push(t);
+      });
+      var keys = Object.keys(groups).sort(function (a, b) { return sumOf(groups[b].list) - sumOf(groups[a].list); });
+      // Mês a mês: conta, crédito e voucher
+      var months = [];
+      for (var i = 5; i >= 0; i--) {
+        var md = new Date(cursor.getFullYear(), cursor.getMonth() - i, 1);
+        var mt = expensesOf(state.transactions.filter(function (t) { return sameMonth(t.date, md); }));
+        var acc = sumOf(mt.filter(function (t) { return Pay.isAccount(t); })), cre = sumOf(mt.filter(function (t) { return t.card || t.credit; }));
+        var vou = sumOf(mt.filter(function (t) { return t.voucher || t.voucherApp; }));
+        if (acc + cre + vou > 0 || i === 0) months.push({ d: md, acc: acc, cre: cre, vou: vou });
+      }
+      body.innerHTML = statRow([['Gastos do mês', money(tot)], ['Conta / Pix / débito', money(sumOf(exp.filter(function (t) { return Pay.isAccount(t); })))],
+          ['Crédito', money(sumOf(exp.filter(function (t) { return t.card || t.credit; })))], ['Voucher', money(sumOf(exp.filter(function (t) { return t.voucher || t.voucherApp; })))]]) +
+        '<div class="card"><div class="card-h"><h2>' + esc(cursor.toLocaleDateString('pt-BR', { month: 'long' }).replace(/^./, function (c) { return c.toUpperCase(); })) + '</h2><span class="muted-s">toque para ver os lançamentos</span></div>' +
+        (keys.length ? keys.map(function (k) {
+          var g = groups[k], v = sumOf(g.list), isOpen = open === k;
+          return '<div class="pay-g"><button class="pay-h" data-k="' + esc(k) + '"><span>' + esc(g.label || 'Conta / Pix / débito') + '</span><span class="muted-s">' + g.list.length + 'x · ' + pctStr(v, tot) + '</span><b>' + money(v) + '</b></button>' +
+            '<div class="bar"><i style="width:' + (tot ? v / tot * 100 : 0) + '%"></i></div>' +
+            (isOpen ? '<div class="pay-list">' + g.list.slice().sort(function (a, b) { return b.date - a.date; }).map(txRow).join('') + '</div>' : '') + '</div>';
+        }).join('') : '<div class="empty">Sem gastos neste mês.</div>') + '</div>' +
+        '<div class="card"><div class="card-h"><h2>Mês a mês</h2></div><div class="table-wrap">' + table(months.reverse().map(function (m) {
+          var l = m.d.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }).replace('.', '');
+          return '<tr><td>' + l.charAt(0).toUpperCase() + l.slice(1) + '</td><td class="r">' + money(m.acc) + '</td><td class="r">' + money(m.cre) + '</td><td class="r">' + money(m.vou) + '</td></tr>';
+        }).join(''), '<th>Mês</th><th class="r">Conta/Pix</th><th class="r">Crédito</th><th class="r">Voucher</th>') + '</div></div>';
+      $$('.pay-h', body).forEach(function (b) { b.onclick = function () { open = open === b.dataset.k ? null : b.dataset.k; refreshPages(); }; });
+      bindRows(body);
+    });
+  }
+  $('cardTime').addEventListener('click', function (e) { if (!e.target.closest('.daily .col')) openTimePage(); });
+  $('cardPay').addEventListener('click', function (e) { if (!e.target.closest('tbody tr')) openPayPage(); });
 
   /* ================= Cartões de crédito ================= */
   var CARD_COLORS = ['#7C3AED', '#0E7490', '#EA580C', '#BE185D', '#15803D', '#1D4ED8', '#B91C1C', '#334155'];
@@ -731,7 +934,7 @@
     // Relatório da fatura: categorias e estabelecimentos
     var spent = items.filter(function (it) { return it.amount > 0; });
     renderDonut($('ccDonut'), spent.map(function (it) { return { type: 'expense', category: it.tx.category, amount: it.amount }; }), {
-      label: 'Fatura', legend: 6, pick: function (s) { if (s.cats.length === 1) openList({ type: 'expense', cat: s.cats[0], pay: card.id }); }
+      label: 'Fatura', legend: 6, pick: function (s) { if (s.cats.length === 1) openList({ type: 'expense', cat: s.cats[0], pay: 'card:' + card.id }); }
     });
     var mm = {};
     spent.forEach(function (it) {
@@ -833,65 +1036,137 @@
     $('settingsMenu').innerHTML =
       menuItem('bolt', '#14B8A6', 'Registro automático', on ? '<i class="status-dot" style="background:var(--in)"></i>Ativo' : '<i class="status-dot" style="background:var(--out)"></i>Desativado', 'notif') +
       menuItem('tag', '#EC4899', 'Categorias', catsOf('expense').length + ' de despesa · ' + catsOf('income').length + ' de receita', 'cats') +
+      menuItem('utensils', '#4FB89A', 'Vouchers', state.vouchers.length ? state.vouchers.map(function (v) { return v.name; }).join(', ') : 'Vale-alimentação ou refeição', 'vouchers') +
       menuItem('star', '#F59E0B', 'Categorias aprendidas', Object.keys(state.rules).length + ' estabelecimento(s)', 'rules') +
       '<div class="menu-sep"></div>' +
       menuItem('receipt', '#8B5CF6', 'Importar extrato', 'OFX ou CSV do seu banco', 'import') +
       menuItem('chart', '#3B82F6', 'Orçamento mensal', state.budget ? money(state.budget) : 'Não definido', 'budget') +
       menuItem('umbrella', '#64748B', 'Backup e exportação', 'Planilha, backup e restauração', 'data');
     $$('.menu-item', $('settingsMenu')).forEach(function (b) {
-      b.onclick = function () { ({ notif: openNotifPage, cats: openCatsPage, rules: openRulesPage, import: openImportPage, budget: openBudgetPage, data: openDataPage })[b.dataset.m](); };
+      b.onclick = function () { ({ notif: openNotifPage, vouchers: openVouchersPage, cats: openCatsPage, rules: openRulesPage, import: openImportPage, budget: openBudgetPage, data: openDataPage })[b.dataset.m](); };
     });
     $('version').textContent = 'Versão ' + bridge.appVersion() + ' · dados só neste aparelho';
   }
 
+  function payTypeLabel(t) { return t === 'income' ? 'Entrada' : t === 'saving' ? 'Guardado' : 'Gasto'; }
+  function payKeyLabel(k) {
+    var m = String(k || '').match(/^(card|voucher):(.+)$/);
+    if (m && m[1] === 'card') { var c = cardById(m[2]); return c ? 'Cartão ' + c.name : 'Cartão removido'; }
+    if (m && m[1] === 'voucher') { var v = voucherById(m[2]); return v ? 'Voucher ' + v.name : 'Voucher removido'; }
+    return 'Conta / Pix / débito';
+  }
+  /** Abre o formulário já preenchido com o que deu para ler da notificação, para lançar e/ou ensinar o app. */
+  function teachFrom(n, remember) {
+    var forced = Object.assign({}, state.appRules); forced[n.pkg] = forced[n.pkg] || { type: 'expense' };
+    var guess = P.parseNotification(n, { rules: state.rules, appRules: forced });
+    var tx = guess.ok ? guess.tx : null;
+    var m = (n.title + ' ' + n.text).match(/R\s?\$\s?(\d[\d.,]*\d|\d)/);
+    var pay = 'account';
+    if (tx) { tx.pkg = n.pkg; Pay.resolvePayment(tx, state); pay = payKey(tx); }
+    var vApp = P.voucherFor(n.pkg, n.app);
+    if (vApp && !/^voucher:/.test(pay)) { var vv = Pay.matchVoucher(state.vouchers, { pkg: n.pkg, voucherApp: vApp }); if (vv) pay = 'voucher:' + vv.id; }
+    openTx(null, { amount: tx ? tx.amount : (m ? P.parseBRL(m[1].replace(/^(\d+)\.(\d{2})$/, '$1,$2')) : ''), desc: tx ? tx.desc : '', date: n.time,
+      raw: (n.title ? n.title + ' — ' : '') + n.text, fromIgnored: n.id, pay: pay,
+      teach: remember ? { pkg: n.pkg, app: n.app || n.pkg } : null });
+  }
   function openNotifPage() {
     openPage('Registro automático', function (body) {
       var on = bridge.isListenerEnabled();
+      var rules = Object.keys(state.appRules);
+      var X = '<svg class="ln" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
       body.innerHTML =
         '<div class="card">' + (on ? '<div class="banner" style="padding:0;margin:0">' + ci('bolt', '#22C55E') + '<div><b>Ativo</b><span>Compras e Pix dos bancos são anotados sozinhos.</span></div></div>'
           : '<p class="muted" style="color:var(--ink-2)">1. Toque em <b>Permitir acesso</b> e ative <b>Controle de Gastos</b>.<br>2. Se aparecer <b>"Configuração restrita"</b>: Info do app → ⋮ → <b>Permitir configurações restritas</b>, e repita o passo 1.</p>' +
           '<div class="row"><button class="btn" id="pPerm" style="flex:1">Permitir acesso</button><button class="btn ghost" id="pInfo">Info do app</button></div>') +
-        '<button class="btn ghost block" id="pBat" style="margin-top:10px">Tirar da economia de bateria</button></div>' +
-        '<div class="card"><div class="card-h"><h2>Bancos reconhecidos</h2></div><div class="tags">' + P.BANKS.map(function (b) { return '<span class="tag">' + esc(b) + '</span>'; }).join('') +
-        state.acceptedApps.map(function (p) { return '<span class="tag" data-pkg="' + esc(p) + '">' + esc(p) + ' ✕</span>'; }).join('') + '</div></div>' +
-        '<div class="card"><div class="card-h"><h2>Testar uma notificação</h2></div><select id="tBank">' + [['com.nu.production', 'Nubank'], ['br.com.intermedium', 'Inter'], ['com.c6bank.app', 'C6 Bank'], ['com.picpay', 'PicPay'], ['com.itau', 'Itaú'],
-          ['com.bradesco', 'Bradesco'], ['br.com.bb.android', 'Banco do Brasil'], ['br.com.gabba.Caixa', 'Caixa'], ['com.mercadopago.wallet', 'Mercado Pago'], ['com.santander.app', 'Santander']].map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') +
-        '</select><textarea id="tText" rows="3" style="margin-top:8px" placeholder="Cole aqui o texto da notificação"></textarea><button class="btn ghost block" id="tRun" style="margin-top:8px">Testar</button><div id="tRes"></div></div>' +
+        '<button class="btn ghost block" id="pBat" style="margin-top:10px">Tirar da economia de bateria</button>' +
+        '<label class="check" style="margin-top:12px"><input type="checkbox" id="pNotify"' + (state.notifySaved !== false ? ' checked' : '') + '> Avisar no celular quando um gasto for salvo</label></div>' +
         '<div class="card"><div class="card-h"><h2>Não registradas</h2>' + (state.ignored.length ? '<button class="link" id="igClear">Limpar</button>' : '') + '</div>' +
         (state.ignored.length ? state.ignored.slice(0, 30).map(function (n, i) {
           return '<div class="item"><div class="grow"><b>' + esc(n.app || n.pkg) + '</b> <span class="why">· ' + esc(n.reason) + '</span><div class="txt">' + esc(((n.title ? n.title + ' — ' : '') + n.text).slice(0, 160)) + '</div>' +
-            '<div class="acts"><button class="btn ghost" data-a="add" data-i="' + i + '">Lançar</button>' + (n.unknownApp ? '<button class="btn ghost" data-a="accept" data-i="' + i + '">Aceitar este app</button>' : '') + '</div></div></div>';
-        }).join('') : '<div class="empty">Nenhuma.</div>') + '</div>';
+            '<div class="acts"><button class="btn" data-a="teach" data-i="' + i + '">Ensinar</button><button class="btn ghost" data-a="add" data-i="' + i + '">Lançar só esta</button></div></div></div>';
+        }).join('') : '<div class="empty">Nenhuma.</div>') + '</div>' +
+        '<div class="card"><div class="card-h"><h2>Apps que você ensinou</h2></div>' + (rules.length || state.acceptedApps.length ? rules.map(function (pkg) {
+          var r = state.appRules[pkg];
+          return '<div class="item"><div class="grow"><b>' + esc(r.app || pkg) + '</b><div class="txt">' + payTypeLabel(r.type) + ' · ' + esc(payKeyLabel(r.pay)) + '</div></div><button class="x-btn" data-rule="' + esc(pkg) + '" aria-label="Esquecer">' + X + '</button></div>';
+        }).join('') + state.acceptedApps.map(function (p) {
+          return '<div class="item"><div class="grow"><b>' + esc(p) + '</b><div class="txt">tratado como banco</div></div><button class="x-btn" data-pkg="' + esc(p) + '" aria-label="Esquecer">' + X + '</button></div>';
+        }).join('') : '<p class="muted" style="margin:0">Quando uma notificação não for entendida, toque em <b>Ensinar</b> em "Não registradas" e diga o que ela é. O app aprende para as próximas daquele app.</p>') + '</div>' +
+        '<div class="card"><div class="card-h"><h2>Reconhecidos</h2></div><p class="muted" style="margin-bottom:6px">Bancos</p><div class="tags">' + P.BANKS.map(function (b) { return '<span class="tag">' + esc(b) + '</span>'; }).join('') + '</div>' +
+        '<p class="muted" style="margin:10px 0 6px">Vales (pagam com voucher)</p><div class="tags">' + P.VOUCHERS.map(function (b) { return '<span class="tag">' + esc(b) + '</span>'; }).join('') + '</div>' +
+        '<p class="muted" style="margin:10px 0 6px">Carteiras digitais (a mesma compra não entra duas vezes)</p><div class="tags"><span class="tag">Google Wallet</span><span class="tag">Samsung Wallet</span></div></div>' +
+        '<div class="card"><div class="card-h"><h2>Testar uma notificação</h2></div><select id="tBank">' + [['com.nu.production', 'Nubank'], ['br.com.intermedium', 'Inter'], ['com.c6bank.app', 'C6 Bank'], ['com.picpay', 'PicPay'], ['com.itau', 'Itaú'],
+          ['com.bradesco', 'Bradesco'], ['br.com.bb.android', 'Banco do Brasil'], ['br.com.gabba.Caixa', 'Caixa'], ['com.mercadopago.wallet', 'Mercado Pago'], ['com.santander.app', 'Santander'],
+          ['br.com.caju', 'Caju'], ['com.google.android.apps.walletnfcrel', 'Carteira digital']].map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') +
+        '</select><textarea id="tText" rows="3" style="margin-top:8px" placeholder="Cole aqui o texto da notificação"></textarea><button class="btn ghost block" id="tRun" style="margin-top:8px">Testar</button><div id="tRes"></div></div>';
       if ($('pPerm')) { $('pPerm').onclick = function () { bridge.openListenerSettings(); }; $('pInfo').onclick = function () { bridge.openAppSettings(); }; }
       $('pBat').onclick = function () { bridge.openBatterySettings(); };
+      $('pNotify').onchange = function () { state.notifySaved = $('pNotify').checked; save(); toast(state.notifySaved ? 'Aviso de gasto salvo ligado' : 'Aviso de gasto salvo desligado'); };
       $$('[data-pkg]', body).forEach(function (el) { el.onclick = function () { state.acceptedApps = state.acceptedApps.filter(function (p) { return p !== el.dataset.pkg; }); save(); refreshPages(); }; });
+      $$('[data-rule]', body).forEach(function (el) { el.onclick = function () { delete state.appRules[el.dataset.rule]; save(); refreshPages(); toast('O app esqueceu essa regra'); }; });
       $('tRun').onclick = function () {
         var text = $('tText').value.trim(); if (!text) return;
-        var r = P.parseNotification({ pkg: $('tBank').value, app: 'teste', title: '', text: text, time: Date.now() }, { rules: state.rules });
+        var pkg = $('tBank').value, isW = P.isWallet(pkg);
+        var r = P.parseNotification({ pkg: pkg, app: $('tBank').selectedOptions[0].text, title: isW ? 'LOJA TESTE' : '', text: text, time: Date.now() }, { rules: state.rules, appRules: state.appRules });
+        if (r.ok) { r.tx.pkg = pkg; Pay.resolvePayment(r.tx, state); }
         $('tRes').className = 'result' + (r.ok ? '' : ' bad');
-        $('tRes').innerHTML = r.ok ? 'Viraria <b>' + (r.tx.type === 'income' ? 'entrada' : 'gasto') + '</b> de <b>' + money(r.tx.amount) + '</b> em <b>' + esc(r.tx.desc) + '</b> · ' + esc(resolveCat(r.tx.category, r.tx.type)) + (r.tx.credit ? ' · crédito' + (r.tx.installments ? ' ' + r.tx.installments + 'x' : '') : '')
+        $('tRes').innerHTML = r.ok ? 'Viraria <b>' + payTypeLabel(r.tx.type).toLowerCase() + '</b> de <b>' + money(r.tx.amount) + '</b> em <b>' + esc(r.tx.desc) + '</b> · ' + esc(resolveCat(r.tx.category, r.tx.type)) + ' · ' + esc(payLabel(r.tx))
           : 'Não seria registrado: ' + esc(r.reason);
       };
       if ($('igClear')) $('igClear').onclick = function () { state.ignored = []; save(); refreshPages(); };
       $$('button[data-a]', body).forEach(function (b) {
-        b.onclick = function () {
-          var n = state.ignored[+b.dataset.i];
-          if (b.dataset.a === 'accept') {
-            if (state.acceptedApps.indexOf(n.pkg) < 0) state.acceptedApps.push(n.pkg);
-            var again = state.ignored.filter(function (x) { return x.pkg === n.pkg; }), count = 0;
-            state.ignored = state.ignored.filter(function (x) { return x.pkg !== n.pkg; });
-            again.forEach(function (x) {
-              var r = P.parseNotification(x, { acceptedApps: state.acceptedApps, rules: state.rules });
-              if (r.ok) { r.tx.id = uid(); r.tx.nid = x.id; r.tx.category = resolveCat(r.tx.category, r.tx.type); linkCard(r.tx); state.transactions.push(r.tx); count++; }
-              else state.ignored.push(Object.assign({}, x, { reason: r.reason, unknownApp: false }));
-            });
-            save(); refreshPages(); toast(count ? count + ' lançamento(s) recuperado(s)' : 'App aceito');
-          } else {
-            var m = (n.title + ' ' + n.text).match(/R\s?\$\s?([\d.]+(?:,\d{1,2})?)/);
-            openTx(null, { amount: m ? P.parseBRL(m[1]) : '', date: n.time, raw: (n.title ? n.title + ' — ' : '') + n.text, fromIgnored: n.id });
-          }
-        };
+        b.onclick = function () { teachFrom(state.ignored[+b.dataset.i], b.dataset.a === 'teach'); };
       });
+    });
+  }
+
+  /* ---------- Vouchers (vale-alimentação/refeição) ---------- */
+  function openVouchersPage() {
+    openPage('Vouchers', function (body) {
+      body.innerHTML = '<p class="muted">Vale-alimentação, refeição e afins. Cada voucher tem saldo próprio, separado da conta do banco.</p>' +
+        (state.vouchers.length ? '<div class="card cat-list">' + state.vouchers.map(function (v) {
+          return '<div class="tx" data-v="' + v.id + '">' + ci('utensils', '#4FB89A') + '<div class="mid"><div class="d">' + esc(v.name) + '</div><div class="s">' +
+            (v.last4 ? 'final ' + esc(v.last4) + ' · ' : '') + (v.rechargeDay ? 'recarga dia ' + v.rechargeDay : 'saldo') + '</div></div><div class="amt">' + money(Pay.voucherBalance(v, state.transactions)) + '</div></div>';
+        }).join('') + '</div>' : '<div class="empty">Nenhum voucher ainda.</div>') +
+        '<button class="btn block add-cat" id="vNew">+ Cadastrar voucher</button>';
+      $$('[data-v]', body).forEach(function (r) { r.onclick = function () { openVoucherEditor(voucherById(r.dataset.v)); }; });
+      $('vNew').onclick = function () { openVoucherEditor(null); };
+    });
+  }
+  function openVoucherEditor(v) {
+    openPage(v ? 'Editar voucher' : 'Novo voucher', function (body) {
+      var bal = v ? Pay.voucherBalance(v, state.transactions) : 0;
+      body.innerHTML = '<div class="card stack">' +
+        '<label class="mini">Nome<input type="text" id="vName" maxlength="30" placeholder="Ex.: Caju Alimentação" value="' + esc(v ? v.name : '') + '"></label>' +
+        '<label class="mini">Finais dos cartões (físico e virtual)<input type="text" id="vLast4" inputmode="numeric" placeholder="Ex.: 7788" value="' + esc(v ? v.last4 || '' : '') + '"></label>' +
+        '<label class="mini">Saldo atual<input type="text" id="vBal" inputmode="decimal" placeholder="0,00" value="' + (v ? bal.toFixed(2).replace('.', ',') : '') + '"></label>' +
+        '<label class="mini">Dia em que o benefício cai (opcional)<input type="number" id="vDay" min="1" max="31" placeholder="Ex.: 5" value="' + (v && v.rechargeDay ? v.rechargeDay : '') + '"></label>' +
+        '<p class="muted" style="margin:0">O saldo se atualiza sozinho com as compras, as recargas e o "seu saldo é R$ X" que o app do vale manda.</p>' +
+        '<div class="sheet-actions">' + (v ? '<button class="btn danger" id="vDel">Excluir</button>' : '') + '<button class="btn" id="vSave">Salvar</button></div></div>';
+      $('vSave').onclick = function () {
+        var name = $('vName').value.trim();
+        if (!name) { toast('Dê um nome ao voucher'); return; }
+        var finals = ($('vLast4').value.match(/\d{4}/g) || []).join(', '), day = +$('vDay').value || 0;
+        var val = P.parseBRL($('vBal').value || '0');
+        var target = v || { id: uid(), pkg: '' };
+        target.name = name; target.last4 = finals; target.rechargeDay = day >= 1 && day <= 31 ? day : 0;
+        if (!v || Math.abs(val - bal) >= 0.005) target.balance = { value: isFinite(val) ? val : 0, date: Date.now() };
+        if (!v) state.vouchers.push(target);
+        // Compras de vale que chegaram antes do voucher existir passam a ser dele
+        var linked = 0;
+        state.transactions.forEach(function (t) {
+          if (t.voucher || !(t.voucherApp || (t.fromWallet && t.last4))) return;
+          if (t.fromWallet && t.last4 && Pay.finalsOf(target).indexOf(t.last4) >= 0) { t.voucher = target.id; delete t.card; delete t.credit; linked++; }
+          else if (t.voucherApp && Pay.matchVoucher(state.vouchers, t) === target) { t.voucher = target.id; linked++; }
+        });
+        save(); closePage(); toast('Voucher salvo' + (linked ? ' · ' + linked + ' compra(s) ligada(s) a ele' : ''));
+      };
+      if ($('vDel')) $('vDel').onclick = function () {
+        if (!confirm('Excluir o voucher ' + v.name + '? As compras continuam lançadas, só deixam de estar ligadas a ele.')) return;
+        state.vouchers = state.vouchers.filter(function (x) { return x !== v; });
+        state.transactions.forEach(function (t) { if (t.voucher === v.id) delete t.voucher; });
+        Object.keys(state.appRules).forEach(function (k) { if (state.appRules[k].pay === 'voucher:' + v.id) state.appRules[k].pay = 'account'; });
+        save(); closePage(); toast('Voucher excluído');
+      };
     });
   }
 
@@ -1033,10 +1308,9 @@
         '<button class="btn ghost" id="dCsv">Exportar planilha (CSV)</button><button class="btn ghost" id="dBak">Fazer backup</button>' +
         '<label class="btn ghost file">Restaurar backup<input type="file" id="dRes" accept=".json,application/json"></label></div>';
       $('dCsv').onclick = function () {
-        var rows = [['Data', 'Tipo', 'Valor', 'Estabelecimento', 'Categoria', 'Cartão', 'Origem']];
+        var rows = [['Data', 'Tipo', 'Valor', 'Estabelecimento', 'Categoria', 'Pagamento', 'Origem']];
         state.transactions.slice().sort(function (a, b) { return a.date - b.date; }).forEach(function (t) {
-          var cc = t.card && cardById(t.card);
-          rows.push([new Date(t.date).toLocaleString('pt-BR'), t.type === 'income' ? 'Entrada' : t.type === 'saving' ? (t.dir < 0 ? 'Resgate da reserva' : 'Guardado na reserva') : 'Gasto', t.amount.toFixed(2).replace('.', ','), t.desc || '', t.category, cc ? cc.name : '', { auto: 'Notificação', import: 'Extrato' }[t.source] || 'Manual']);
+          rows.push([new Date(t.date).toLocaleString('pt-BR'), t.type === 'income' ? 'Entrada' : t.type === 'saving' ? (t.dir < 0 ? 'Resgate da reserva' : 'Guardado na reserva') : 'Gasto', t.amount.toFixed(2).replace('.', ','), t.desc || '', t.category, payLabel(t), { auto: 'Notificação', import: 'Extrato' }[t.source] || 'Manual']);
         });
         var csv = rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
         if (!bridge.shareFile('gastos-' + stamp() + '.csv', csv, 'text/csv')) toast('Não foi possível exportar');
@@ -1078,8 +1352,8 @@
   }
   function updatePayRow() {
     var sav = formType === 'saving';
-    $('fPay').style.display = state.cards.length && !sav ? '' : 'none';
-    $('fInst').style.display = $('fPay').value && formType === 'expense' && !(editing && editing.parcel) ? '' : 'none';
+    $('fPay').style.display = sav ? 'none' : '';
+    $('fInst').style.display = /^card:/.test($('fPay').value) && formType === 'expense' && !(editing && editing.parcel) ? '' : 'none';
     $('resgWrap').style.display = sav ? '' : 'none';
     $('exclWrap').style.display = sav ? 'none' : '';
   }
@@ -1095,15 +1369,18 @@
     $('fAmount').value = t.amount ? Number(t.amount).toFixed(2).replace('.', ',') : '';
     $('fDesc').value = t.desc || '';
     $('fDate').value = toInputDate(t.date);
-    $('fRaw').textContent = t.raw ? t.raw : '';
+    // Só no "Ensinar" mostramos o texto da notificação (é o que está sendo ensinado)
+    $('fRaw').textContent = prefill.teach && t.raw ? t.raw : '';
+    teaching = prefill.teach || null;
+    $('teachWrap').style.display = teaching ? '' : 'none';
+    if (teaching) { $('fTeach').checked = true; $('teachText').innerHTML = 'Lançar sempre assim as próximas notificações do <b>' + esc(teaching.app || 'app') + '</b>'; }
     $('delBtn').style.display = tx ? '' : 'none';
     $('fRule').checked = true;
     userPickedCat = !!tx;
     sheetCat = tx ? tx.category : resolveCat(P.guessCategory(t.desc, t.raw || '', t.type, state.rules), t.type);
     origCat = sheetCat; formType = t.type;
     $$('#typeSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.type === t.type); });
-    $('fPay').innerHTML = '<option value="">Conta / Pix / dinheiro</option>' + state.cards.map(function (c) { return '<option value="' + c.id + '">Cartão ' + esc(c.name) + '</option>'; }).join('');
-    $('fPay').value = tx && tx.card && cardById(tx.card) ? tx.card : '';
+    fillPay(tx ? payKey(tx) : (prefill.pay || 'account'));
     $('fInst').innerHTML = '<option value="1">À vista</option>' + Array.apply(null, Array(23)).map(function (_, i) { return '<option value="' + (i + 2) + '">' + (i + 2) + 'x</option>'; }).join('');
     $('fInst').value = String((tx && tx.installments) || 1);
     $('fExcl').checked = !!(tx && tx.excluded);
@@ -1112,10 +1389,26 @@
     $('txForm').dataset.fromIgnored = prefill.fromIgnored || '';
     showSheet('sheetBg');
   }
+  var teaching = null;
+  function fillPay(sel) {
+    $('fPay').innerHTML = payOptions(sel) + '<option value="__newVoucher">+ Cadastrar voucher…</option>';
+    $('fPay').value = /^(card|voucher):/.test(sel) && $('fPay').querySelector('option[value="' + sel + '"]') ? sel : 'account';
+    $('fPay').dataset.orig = $('fPay').value;
+  }
   function closeTx() { hideSheet('sheetBg', function () { editing = null; }); }
   sheetClosers.sheetBg = closeTx;
   $('typeSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) setFormType(b.dataset.type); });
-  $('fPay').addEventListener('change', updatePayRow);
+  $('fPay').addEventListener('change', function () {
+    if ($('fPay').value === '__newVoucher') {
+      var name = prompt('Nome do voucher (ex.: Caju Alimentação, VR Refeição):', teaching && teaching.app ? teaching.app : '');
+      if (name && name.trim()) {
+        var v = { id: uid(), name: name.trim(), last4: '', pkg: teaching ? teaching.pkg : '', balance: null };
+        state.vouchers.push(v); save();
+        fillPay('voucher:' + v.id); toast('Voucher cadastrado. Ajuste o saldo depois em Ajustes → Vouchers');
+      } else fillPay('account');
+    }
+    updatePayRow();
+  });
   $('fDesc').addEventListener('input', function () {
     if (!userPickedCat) { sheetCat = resolveCat(P.guessCategory($('fDesc').value, '', formType, state.rules), formType); origCat = sheetCat; renderCatGrid(); }
     updateRuleText();
@@ -1129,21 +1422,46 @@
     if (formType === 'saving') { data.dir = $('fResg').checked ? -1 : 1; delete data.excluded; }
     else if (editing) delete editing.dir;
     var learn = $('ruleWrap').style.display !== 'none' && $('fRule').checked && data.desc;
-    var payCard = formType === 'saving' ? '' : $('fPay').value, inst = payCard && formType === 'expense' ? +$('fInst').value || 1 : 1, msg;
+    var pay = formType === 'saving' ? 'account' : $('fPay').value, isCard = /^card:/.test(pay);
+    var inst = isCard && formType === 'expense' ? +$('fInst').value || 1 : 1, msg;
     if (editing) {
+      var oldPay = payKey(editing);
       Object.assign(editing, data);
-      if (payCard) { editing.card = payCard; editing.credit = true; if (!editing.parcel) editing.installments = inst; }
-      else { delete editing.card; delete editing.credit; delete editing.installments; delete editing.invoiceKey; }
+      if ($('fPay').value !== $('fPay').dataset.orig || (isCard && pay === oldPay)) {
+        Pay.setPay(editing, pay);
+        if (pay !== oldPay) { delete editing.voucherApp; delete editing.invoiceKey; }
+        if (isCard && !editing.parcel) editing.installments = inst;
+        if (!isCard) delete editing.installments;
+      }
       if (editing.installments <= 1) delete editing.installments;
       msg = 'Lançamento atualizado';
     } else {
       data.id = uid(); data.source = 'manual';
-      if (payCard) { data.card = payCard; data.credit = true; if (inst > 1) data.installments = inst; }
-      state.transactions.push(data);
+      Pay.setPay(data, pay);
+      if (isCard && inst > 1) data.installments = inst;
       var fromIg = $('txForm').dataset.fromIgnored;
-      if (fromIg) state.ignored = state.ignored.filter(function (x) { return x.id !== fromIg; });
+      if (fromIg) {
+        var ig = state.ignored.find(function (x) { return x.id === fromIg; });
+        if (ig) {
+          data.fromNotif = true; data.pkg = ig.pkg; data.nid = ig.id;
+          // A mesma compra já entrou por outra notificação (ex.: carteira digital)?
+          var twin = Pay.findTwin(Object.assign({}, data, { date: ig.time || data.date, source: 'auto' }), state.transactions);
+          if (twin && !confirm('Parece que essa compra já foi lançada: ' + (twin.desc || twin.category) + ' · ' + money(twin.amount) + '. Lançar mesmo assim?')) return;
+        }
+        state.ignored = state.ignored.filter(function (x) { return x.id !== fromIg; });
+      }
+      state.transactions.push(data);
       msg = 'Lançamento adicionado';
       cursor = new Date(data.date); cursor.setDate(1);
+      // Ensinar: as próximas notificações desse app entram sozinhas desse jeito
+      if (teaching && $('fTeach').checked) {
+        state.appRules[teaching.pkg] = { type: formType, pay: pay, app: teaching.app || teaching.pkg };
+        var again = state.ignored.filter(function (x) { return x.pkg === teaching.pkg; });
+        state.ignored = state.ignored.filter(function (x) { return x.pkg !== teaching.pkg; });
+        var got = 0;
+        again.forEach(function (x) { if (ingest(x) === 'added') got++; });
+        msg = 'Aprendido: ' + (teaching.app || 'app') + ' → ' + (formType === 'income' ? 'entrada' : formType === 'saving' ? 'guardado' : 'gasto') + ' · ' + (payLabel(data) || 'Conta') + (got ? ' (+' + got + ')' : '');
+      }
     }
     if (learn) {
       var key = data.type + ':' + P.merchantKey(data.desc), n = 0;
@@ -1290,11 +1608,13 @@
   /* ================= Voltar (botão do Android) ================= */
   document.addEventListener('pointerdown', function (e) { if (!e.target.closest('.donut, .daily')) hideTip(); });
   window.handleBack = function () {
-    var order = ['catBg', 'cardBg', 'importBg', 'sheetBg'];
+    var order = ['catBg', 'cardBg', 'importBg', 'sheetBg', 'detBg'];
     for (var i = 0; i < order.length; i++) if ($(order[i]).classList.contains('open')) { sheetClosers[order[i]](); return true; }
     if (pageStack.length) { closePage(); return true; }
-    if (view !== 'home') { go('home'); return true; }
-    return false;
+    while (navHistory.length && navHistory[navHistory.length - 1] === view) navHistory.pop();
+    if (navHistory.length) { go(navHistory.pop(), { back: true }); return true; }
+    if (view !== 'home') { go('home', { back: true }); return true; }
+    return true; // no Início, voltar não faz nada
   };
 
   /* ================= Eventos do Android ================= */
@@ -1307,7 +1627,7 @@
 
   /* ================= Dados de exemplo (só no navegador) ================= */
   function seedDemo() {
-    localStorage.setItem('cg-demo4', '1');
+    localStorage.setItem('cg-demo5', '1');
     var now = new Date(), y = now.getFullYear(), m = now.getMonth();
     function at(dOff, h) { return new Date(y, m, Math.max(1, now.getDate() - dOff), h || 12).getTime(); }
     [
@@ -1340,10 +1660,14 @@
     state.balance = { value: 73.53, date: Date.now() - 86400000, at: Date.now() };
     state.cards = [{ id: 'demo-nu', name: 'Nubank', bank: 'Nubank', last4: '1234', limit: 6000, closeDay: 3, dueDay: 10, color: '#7C3AED', paid: {} }];
     state.transactions.forEach(linkCard);
+    state.vouchers = [{ id: 'demo-caju', name: 'Caju Alimentação', last4: '7788', pkg: '', rechargeDay: 1, balance: { value: 0.34, date: Date.now() - 3600000 } }];
+    state.ignored = [{ id: 'demo-ig1', pkg: 'br.com.pluxee.app', app: 'Pluxee', title: 'Compra realizada', text: 'Você usou R$ 27,50 no RESTAURANTE SABOR com seu cartão Pluxee Refeição', time: Date.now() - 7200000, reason: 'app não é um banco conhecido', unknownApp: true }];
     state.budget = 2500;
     save();
   }
 
+  // Só no navegador (demonstração/testes): permite simular notificações chegando
+  if (!native) window.__cg = { ingest: function (n) { var r = ingest(n); save(); render(); return r; }, state: function () { return state; } };
   processPending();
   render();
   requestAnimationFrame(function () { moveInd(); stagger($('view-home')); });

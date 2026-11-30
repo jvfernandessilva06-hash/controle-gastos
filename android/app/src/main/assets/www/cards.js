@@ -83,7 +83,7 @@
   function matchCard(cards, hint) {
     if (!cards || !cards.length || !hint) return null;
     if (hint.last4) {
-      // Um cartão pode ter vários finais (físico e virtual): "1646, 4269"
+      // Um cartão pode ter vários finais (físico e virtual): "3322, 5511"
       var byLast = cards.filter(function (c) { return c.last4 && String(c.last4).split(/[^\d]+/).indexOf(hint.last4) >= 0; });
       if (byLast.length) return byLast[0];
     }
