@@ -81,7 +81,7 @@
   ];
   var BILL_RE = /fatura/;
   var INCOME_RE = /recebe(u|mos|ido|ida)|recebimento|pix recebido|transferencia recebida|voce recebeu|caiu na (sua )?conta|deposito|estorno|estornad|reembolso|cashback|devolvid|credito em conta|salario|rendeu|rendimento/;
-  var EXPENSE_RE = /compra|aprovad|pagamento|pagou|pago|pix enviado|enviou|enviado|transferencia enviada|transferiu|transferencia realizada|pix realizado|pix feito|debito|debitad|saque|sacou|gastou|assinatura|cobranca/;
+  var EXPENSE_RE = /compra|aprovad|pagamento|pagou|pago|pix enviado|enviou|enviado|transferencia enviada|transferiu|transferencia realizada|pix realizado|pix feito|fez (um|uma) (pix|transferencia|ted|doc)|debito|debitad|saque|sacou|gastou|assinatura|cobranca/;
   var LIMIT_ONLY_RE = /limite|saldo (disponivel|atual)|seu saldo/;
 
   function titleCase(s) {

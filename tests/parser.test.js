@@ -9,6 +9,8 @@ const cases = [
   ['com.nu.production', 'Pix enviado', 'Você enviou um Pix de R$ 50,00 para João Pereira.', 'expense', 50, 'João Pereira', 'Pix/Transferência'],
   ['com.nu.production', 'Fatura fechada', 'Sua fatura fechou no valor de R$ 1.234,56. Vence dia 10.', null],
   ['br.com.intermedium', 'Compra no crédito', 'Compra de R$ 89,90 aprovada no cartão final 5678 em IFOOD *RESTAURANTE.', 'expense', 89.9, 'Ifood Restaurante', 'Alimentação'],
+  ['br.com.intermedium', 'Pix', 'Você fez um Pix no valor de R$ 0,31 para Nilia Fernandes Kruger.', 'expense', 0.31, 'Nilia Fernandes Kruger', 'Pix/Transferência'],
+  ['br.com.intermedium', 'Pix', 'Você fez um Pix no valor de R$ 79,45 para Ifoodcom Agencia de Restaurantes Online Sa.', 'expense', 79.45, 'Ifoodcom Agencia de Restaurantes Online', 'Alimentação'],
   ['com.c6bank.app', 'C6 Bank', 'Compra aprovada de R$ 12,50 em UBER *TRIP no cartão final 9999.', 'expense', 12.5, 'Uber Trip', 'Transporte'],
   ['com.picpay', 'PicPay', 'Você pagou R$ 30,00 para Carlos Souza.', 'expense', 30, 'Carlos Souza', 'Pix/Transferência'],
   ['com.itau', 'Itaú', 'Compra aprovada no seu cartão final 4321 de R$ 210,35 em POSTO SHELL. Limite disponível R$ 3.000,00', 'expense', 210.35, 'Posto Shell', 'Combustível'],
