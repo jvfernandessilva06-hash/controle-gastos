@@ -22,7 +22,11 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 
@@ -32,6 +36,8 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIFY = 43;
     /** O app está na tela? (o aviso "Gasto salvo" só aparece com o app fechado) */
     static volatile boolean visible = false;
+    /** Site de onde o app é baixado (só lemos version.json e abrimos o APK novo no navegador). */
+    private static final String SITE = "https://jvfernandessilva06-hash.github.io/controle-gastos/";
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
 
@@ -220,6 +226,44 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     openAppSettings();
                 }
+            });
+        }
+
+        /** Procura a versão mais nova no site, em segundo plano, e devolve para window.onUpdateInfo(json). */
+        @JavascriptInterface
+        public void checkUpdate() {
+            new Thread(() -> {
+                String body = "";
+                HttpURLConnection c = null;
+                try {
+                    c = (HttpURLConnection) new URL(SITE + "version.json?t=" + System.currentTimeMillis()).openConnection();
+                    c.setConnectTimeout(8000);
+                    c.setReadTimeout(8000);
+                    c.setUseCaches(false);
+                    if (c.getResponseCode() == 200) {
+                        StringBuilder sb = new StringBuilder();
+                        try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                            String line;
+                            while ((line = r.readLine()) != null && sb.length() < 4096) sb.append(line);
+                        }
+                        body = sb.toString();
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+                callJs("window.onUpdateInfo && window.onUpdateInfo(" + org.json.JSONObject.quote(body) + ")");
+            }).start();
+        }
+
+        /** Abre o APK novo no navegador para baixar e instalar por cima. */
+        @JavascriptInterface
+        public void openDownload(String file) {
+            if (file == null || !file.matches("[A-Za-z0-9._-]+\\.apk")) return;
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(SITE + file)));
+                } catch (Exception ignored) { }
             });
         }
 

@@ -43,7 +43,11 @@
       return src && ((b && (b === src || src.indexOf(b) >= 0)) || n.indexOf(src) >= 0);
     });
     if (byName.length) return byName[0];
-    return pool.length === 1 ? pool[0] : null;
+    // Sem banco/app conhecido no aviso: uma conta "genérica" (sem banco definido) serve de destino.
+    // Com banco conhecido (ex.: Nubank) e nenhuma conta dele, NÃO joga na conta de outro banco.
+    var generic = pool.filter(function (a) { return !a.bankName && !a.pkg; });
+    if (!src) return pool.length === 1 ? pool[0] : (generic[0] || null);
+    return generic.length === 1 && pool.length === 1 ? generic[0] : null;
   }
 
   /**
@@ -72,7 +76,9 @@
       return tx;
     }
     var a = matchAccount(st.accounts, tx, 'money');
-    tx.account = a ? a.id : (st.defaultAccount || undefined);
+    // Conta padrão só quando o aviso não diz de qual banco é (o app cria a conta do banco novo)
+    var known = P.bankFor(tx.pkg) || (tx.bank && P.BANKS.indexOf(tx.bank) >= 0);
+    tx.account = a ? a.id : (!known && st.defaultAccount) || undefined;
     if (!tx.account) delete tx.account;
     return tx;
   }

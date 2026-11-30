@@ -276,6 +276,7 @@
     tx.nid = n.id; tx.pkg = n.pkg;
     tx.category = resolveCat(tx.category, tx.type);
     Pay.resolvePayment(tx, state);
+    autoAccount(tx);
     var twin = Pay.findTwin(tx, state.transactions);
     if (twin) { Pay.mergeTwin(twin, tx); applyBalanceHint(twin); return 'merged'; }
     tx.id = uid();
@@ -284,6 +285,23 @@
     applyBalanceHint(tx);
     return 'added';
   }
+  /**
+   * Primeiro aviso de um banco ou vale que ainda não tem conta: cria a conta dele (sem saldo até o usuário informar),
+   * para o gasto não cair na conta de outro banco.
+   */
+  function autoAccount(tx) {
+    if (tx.account || tx.card || tx.credit || tx.type === 'transfer' || tx.fromWallet) return;
+    var bank = P.bankFor(tx.pkg), vApp = tx.voucherApp;
+    var name = vApp || bank;
+    if (!name) return;
+    var acc = { id: uid(), name: name, kind: vApp ? 'voucher' : 'bank', bankName: name, pkg: tx.pkg || '', group: 'personal',
+      color: vApp ? '#4FB89A' : CARD_COLORS[state.accounts.length % CARD_COLORS.length], last4: '', balance: null, auto: true };
+    state.accounts.push(acc);
+    if (!vApp && !state.defaultAccount) state.defaultAccount = acc.id;
+    tx.account = acc.id;
+    newAccounts.push(name);
+  }
+  var newAccounts = [];
   /** Dinheiro que só mudou de uma conta sua para outra não é gasto nem entrada. */
   function markTransfer(tx) {
     var pair = Pay.findTransferPair(tx, state.transactions, state.ownerName);
@@ -1113,9 +1131,11 @@
       '<div class="menu-sep"></div>' +
       menuItem('receipt', '#8B5CF6', 'Importar extrato', 'OFX ou CSV do seu banco', 'import') +
       menuItem('chart', '#3B82F6', 'Orçamento mensal', state.budget ? money(state.budget) : 'Não definido', 'budget') +
-      menuItem('umbrella', '#64748B', 'Backup e exportação', 'Planilha, backup e restauração', 'data');
+      menuItem('umbrella', '#64748B', 'Backup e exportação', 'Planilha, backup e restauração', 'data') +
+      '<div class="menu-sep"></div>' +
+      menuItem('refund', updateAvailable() ? '#F2A93B' : '#6E655D', 'Atualizar o app', updateAvailable() ? '<i class="status-dot" style="background:var(--accent)"></i>Versão ' + esc(state.updateInfo.version) + ' disponível' : 'Versão ' + esc(bridge.appVersion()), 'update');
     $$('.menu-item', $('settingsMenu')).forEach(function (b) {
-      b.onclick = function () { ({ notif: openNotifPage, accounts: openAccountsPage, cats: openCatsPage, rules: openRulesPage, import: openImportPage, budget: openBudgetPage, data: openDataPage })[b.dataset.m](); };
+      b.onclick = function () { ({ notif: openNotifPage, accounts: openAccountsPage, cats: openCatsPage, rules: openRulesPage, import: openImportPage, budget: openBudgetPage, data: openDataPage, update: openUpdatePage })[b.dataset.m](); };
     });
     $('version').textContent = 'Versão ' + bridge.appVersion() + ' · dados só neste aparelho';
   }
@@ -1755,10 +1775,54 @@
   /* ================= Eventos do Android ================= */
   window.onNativeEvent = function (type) {
     var n = processPending();
-    if (n && type === 'new') toast(n === 1 ? 'Novo lançamento registrado' : n + ' novos lançamentos');
+    if (newAccounts.length) { toast('Conta ' + newAccounts.join(', ') + ' criada. Informe o saldo em Ajustes → Contas'); newAccounts = []; }
+    else if (n && type === 'new') toast(n === 1 ? 'Novo lançamento registrado' : n + ' novos lançamentos');
     render();
     if (pageStack.length) refreshPages();
+    if (type === 'resume') checkUpdate(false);
   };
+
+  /* ================= Atualização do app ================= */
+  function versionNum(v) { return String(v || '').split('.').map(function (x) { return +x || 0; }).reduce(function (a, b) { return a * 1000 + b; }, 0); }
+  function updateAvailable() { var u = state.updateInfo; return !!(u && u.version && versionNum(u.version) > versionNum(bridge.appVersion())); }
+  var checking = false;
+  /** Pergunta ao site qual é a versão mais nova (só lê version.json; nenhum dado seu sai do celular). */
+  function checkUpdate(manual) {
+    if (!native || !bridge.checkUpdate || checking) { if (manual && !native) toast('Disponível só no app Android'); return; }
+    var last = state.updateInfo && state.updateInfo.checkedAt || 0;
+    if (!manual && Date.now() - last < 6 * 3600000) { markUpdateBadge(); return; }
+    checking = true;
+    bridge.checkUpdate();
+    if (manual) toast('Procurando atualização…');
+  }
+  window.onUpdateInfo = function (json) {
+    checking = false;
+    var info = null;
+    try { info = JSON.parse(json); } catch (e) { info = null; }
+    var manualPage = pageStack.length && pageStack[pageStack.length - 1].el.querySelector('#updBox');
+    if (!info || !info.version) { if (manualPage) toast('Sem internet ou site fora do ar. Tente de novo.'); return; }
+    state.updateInfo = { version: info.version, file: info.file, size: info.size, date: info.date, checkedAt: Date.now() };
+    save();
+    markUpdateBadge();
+    if (manualPage) { refreshPages(); toast(updateAvailable() ? 'Versão ' + info.version + ' disponível' : 'Você já está na versão mais nova'); }
+    else if (updateAvailable()) toast('Atualização ' + info.version + ' disponível em Ajustes');
+    if (view === 'settings') renderSettings();
+  };
+  function markUpdateBadge() { var t = document.querySelector('.tab[data-go=settings]'); if (t) t.classList.toggle('has-update', updateAvailable()); }
+  function openUpdatePage() {
+    openPage('Atualizar o app', function (body) {
+      var cur = bridge.appVersion(), u = state.updateInfo, avail = updateAvailable();
+      body.innerHTML = '<div class="card" id="updBox">' +
+        '<div class="det-rows"><div><span>Sua versão</span><b>' + esc(cur) + '</b></div>' +
+        '<div><span>Mais nova no site</span><b>' + (u && u.version ? esc(u.version) + (u.date ? ' <span class="muted-s">(' + esc(u.date) + ')</span>' : '') : '—') + '</b></div></div>' +
+        (avail ? '<button class="btn block" id="updGet" style="margin-top:12px">Baixar versão ' + esc(u.version) + (u.size ? ' (' + (u.size / 1048576).toFixed(1).replace('.', ',') + ' MB)' : '') + '</button>' +
+          '<p class="muted" style="margin:10px 0 0">O navegador baixa o arquivo. Abra e toque em <b>Atualizar</b>/<b>Instalar</b>: seus dados continuam. Se o Play Protect bloquear, desligue a verificação só durante a instalação.</p>'
+          : '<p class="muted" style="margin:12px 0 0">' + (u && u.version ? 'Você já está na versão mais nova.' : 'Toque para procurar a versão mais nova.') + '</p>') +
+        '<button class="btn ghost block" id="updCheck" style="margin-top:10px">Procurar atualização</button></div>';
+      $('updCheck').onclick = function () { checkUpdate(true); };
+      if ($('updGet')) $('updGet').onclick = function () { bridge.openDownload(u.file || ('controle-gastos-' + u.version + '.apk')); };
+    });
+  }
 
   /* ================= Dados de exemplo (só no navegador) ================= */
   function seedDemo() {
@@ -1811,6 +1875,8 @@
   // Só no navegador (demonstração/testes): permite simular notificações chegando
   if (!native) window.__cg = { ingest: function (n) { var r = ingest(n); save(); render(); return r; }, state: function () { return state; } };
   processPending();
+  if (newAccounts.length) { setTimeout(function () { toast('Conta ' + newAccounts.join(', ') + ' criada. Informe o saldo em Ajustes → Contas'); newAccounts = []; }, 800); }
   render();
+  setTimeout(function () { checkUpdate(false); }, 2000);
   requestAnimationFrame(function () { moveInd(); stagger($('view-home')); });
 })();

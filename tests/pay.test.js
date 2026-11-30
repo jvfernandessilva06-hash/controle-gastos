@@ -90,6 +90,17 @@ test('Transferência entre contas próprias: saiu de uma, entrou na outra', () =
   const other = notif('br.com.intermedium', 'Inter', 'Pix enviado', 'Você enviou um Pix de R$ 500,00 para Maria.');
   assert.strictEqual(Pay.findTransferPair(other, [], 'João Vitor Silva'), null);
 });
+test('Banco sem conta cadastrada não cai na conta de outro banco', () => {
+  const only = { cards: [], accounts: [{ id: 'inter', name: 'Inter', kind: 'bank', bankName: 'Inter' }], appRules: {}, defaultAccount: 'inter' };
+  const r = P.parseNotification({ pkg: 'com.nu.production', app: 'Nubank', title: 'Compra no débito', text: 'Compra no débito de R$ 12,00 em PADARIA aprovada.', time: T0 }, {});
+  r.tx.pkg = 'com.nu.production';
+  assert.strictEqual(Pay.resolvePayment(r.tx, only).account, undefined);
+  // conta "genérica" (sem banco definido) continua recebendo, como antes
+  const gen = { cards: [], accounts: [{ id: 'g', name: 'Minha conta', kind: 'bank', bankName: '' }], appRules: {}, defaultAccount: 'g' };
+  const r2 = P.parseNotification({ pkg: 'com.nu.production', app: 'Nubank', title: 'Compra no débito', text: 'Compra no débito de R$ 12,00 em PADARIA aprovada.', time: T0 }, {});
+  r2.tx.pkg = 'com.nu.production';
+  assert.strictEqual(Pay.resolvePayment(r2.tx, gen).account, 'g');
+});
 test('Regra ensinada manda o app desconhecido para a conta certa', () => {
   st.appRules['br.com.pluxee.app'] = { type: 'expense', pay: 'account:caju' };
   const t = notif('br.com.pluxee.app', 'Pluxee', 'Compra', 'Você usou R$ 30,00 no MERCADO X');
