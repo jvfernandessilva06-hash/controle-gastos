@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone do atalho "Lançar gasto" (pressionar o ícone do app): círculo âmbar com "+" -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FFF2A93B" android:pathData="M24,2 A22,22 0 1,1 23.99,2 Z" />
+    <path android:fillColor="#FF2A1A00" android:pathData="M22,14 L26,14 L26,22 L34,22 L34,26 L26,26 L26,34 L22,34 L22,26 L14,26 L14,22 L22,22 Z" />
+</vector>

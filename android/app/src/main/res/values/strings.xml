@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Controle de Gastos</string>
+    <string name="add_short">Lançar gasto</string>
+    <string name="add_long">Lançar um gasto</string>
+    <string name="tile_label">Lançar gasto</string>
 </resources>

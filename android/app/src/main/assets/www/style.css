@@ -467,3 +467,8 @@ label.mini { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
 .cc-acc { margin-top: 8px; border-top: 1px solid var(--line); }
 .cc-acc .acct[disabled] { opacity: .7; }
 #view-cards .page-title { margin-top: 2px; }
+
+/* Aviso de saldo que não bateu */
+.gap-act { display: flex; gap: 14px; margin-top: 4px; }
+.gap-act .link { padding: 2px 0; }
+.gap-act .muted-l { color: var(--muted); }

@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var P = window.GastosParser, I = window.GastosImporter, C = window.GastosCards, IC = window.GastosIcons, Pay = window.GastosPay;
+  var P = window.GastosParser, I = window.GastosImporter, C = window.GastosCards, IC = window.GastosIcons, Pay = window.GastosPay, RC = window.GastosReceipt;
   var $ = function (id) { return document.getElementById(id); };
   var $$ = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -22,6 +22,7 @@
     loadData: function () { return localStorage.getItem('cg-data'); },
     saveData: function (s) { localStorage.setItem('cg-data', s); return true; },
     takePending: function () { return '[]'; },
+    takeIntent: function () { return ''; },
     isListenerEnabled: function () { return false; },
     openListenerSettings: function () { toast('Disponível só no app Android'); },
     openAppSettings: function () { toast('Disponível só no app Android'); },
@@ -57,7 +58,7 @@
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function migrate() {
     ['ruleLabels', 'rules'].forEach(function (k) { if (!state[k]) state[k] = {}; });
-    ['imports', 'cards', 'vouchers', 'ignored', 'acceptedApps', 'transactions'].forEach(function (k) { if (!state[k]) state[k] = []; });
+    ['imports', 'cards', 'vouchers', 'ignored', 'acceptedApps', 'transactions', 'gaps'].forEach(function (k) { if (!state[k]) state[k] = []; });
     if (!state.accounts) migrateToAccounts();
     if (!state.scope) state.scope = 'all';
     if (!state.appRules) state.appRules = {};
@@ -259,8 +260,28 @@
   function applyBalanceHint(t) {
     if (!t.balanceHint) return;
     var v = t.account && accById(t.account);
-    if (v && (!v.balance || t.date >= v.balance.date)) v.balance = { value: t.balanceHint.value, date: t.date };
+    if (v && (!v.balance || t.date >= v.balance.date)) {
+      // O saldo informado não bate com a conta do app? Saiu/entrou dinheiro que o app não viu.
+      if (v.balance) noteGap(v, t.balanceHint.value - Pay.accountBalance(v, state.transactions), t.date);
+      v.balance = { value: t.balanceHint.value, date: t.date };
+    }
     delete t.balanceHint;
+  }
+  /** Guarda a diferença de saldo para o Início perguntar se quer lançar. */
+  function noteGap(a, diff, date) {
+    diff = Math.round(diff * 100) / 100;
+    if (Math.abs(diff) < 1) return;
+    state.gaps = (state.gaps || []).filter(function (g) { return g.account !== a.id; });
+    state.gaps.push({ id: uid(), account: a.id, amount: diff, date: date });
+  }
+  /** Lança a diferença como gasto/entrada "não identificado" logo antes do saldo informado, e abre para editar. */
+  function launchGap(a, diff, date) {
+    var tx = { id: uid(), type: diff < 0 ? 'expense' : 'income', amount: Math.abs(Math.round(diff * 100) / 100), desc: diff < 0 ? 'Gasto não identificado' : 'Entrada não identificada',
+      category: resolveCat('Outros', diff < 0 ? 'expense' : 'income'), date: date - 1, account: a.id, source: 'manual' };
+    state.transactions.push(tx);
+    save(); render(); refreshPages();
+    openTx(tx);
+    toast('Lançado. Se lembrar o que foi, troque o nome e a categoria.');
   }
   /**
    * Transforma uma notificação capturada em lançamento.
@@ -787,6 +808,25 @@
       $('budgetLine').innerHTML = '<div class="budget"><div class="bar ' + (out > b ? 'over' : p >= 80 ? 'near' : '') + '"><i style="width:' + Math.min(100, p) + '%"></i></div>' +
         '<div><span>Orçamento ' + Math.round(p) + '%</span><span>' + (b - out >= 0 ? 'restam ' + money(b - out) : 'passou ' + money(out - b)) + '</span></div></div>';
     } else $('budgetLine').innerHTML = '';
+
+    // Saldo informado pelo banco/vale não bateu com o do app
+    var gaps = state.gaps.filter(function (g) { var a = accById(g.account); return a && (!sel || sel.id === a.id); });
+    $('gapCard').innerHTML = gaps.map(function (g) {
+      var a = accById(g.account);
+      return '<div class="banner">' + ci(g.amount < 0 ? 'receipt' : 'bolt', g.amount < 0 ? '#FF8B7B' : '#7DDBB0') + '<div><b>' + (g.amount < 0 ? 'Saíram ' : 'Entraram ') + money(Math.abs(g.amount)) + ' ' +
+        (g.amount < 0 ? 'de ' : 'em ') + esc(a.name) + '</b><span>O saldo não bateu com o do app. ' + (g.amount < 0 ? 'Pode ser um Pix ou compra que o banco não avisou.' : 'Pode ser uma recarga ou entrada que veio sem aviso.') + '</span>' +
+        '<span class="gap-act"><button class="link" data-gap-go="' + g.id + '">Lançar</button><button class="link muted-l" data-gap-no="' + g.id + '">Ignorar</button></span></div></div>';
+    }).join('');
+    $$('[data-gap-go]', $('gapCard')).forEach(function (b) {
+      b.onclick = function () {
+        var g = state.gaps.find(function (x) { return x.id === b.dataset.gapGo; }); if (!g) return;
+        state.gaps = state.gaps.filter(function (x) { return x !== g; });
+        launchGap(accById(g.account), g.amount, g.date);
+      };
+    });
+    $$('[data-gap-no]', $('gapCard')).forEach(function (b) {
+      b.onclick = function () { state.gaps = state.gaps.filter(function (x) { return x.id !== b.dataset.gapNo; }); save(); render(); };
+    });
 
     var sc = $('setupCard');
     sc.innerHTML = bridge.isListenerEnabled() ? '' : '<div class="banner">' + ci('bolt', '#14B8A6') + '<div><b>Registro automático</b><span>' + (native ? 'Ative para anotar seus gastos sozinho.' : 'Exemplo no navegador. No Android anota sozinho.') + '</span></div><button class="btn" id="setupGo">Ativar</button></div>';
@@ -1717,7 +1757,7 @@
   }
   function openTx(tx, prefill) {
     editing = tx || null; prefill = prefill || {};
-    var t = tx || { type: 'expense', amount: prefill.amount || '', desc: prefill.desc || '', category: '', date: prefill.date || Date.now(), raw: prefill.raw || '' };
+    var t = tx || { type: prefill.type || 'expense', amount: prefill.amount || '', desc: prefill.desc || '', category: '', date: prefill.date || Date.now(), raw: prefill.raw || '' };
     $('fAmount').value = t.amount ? Number(t.amount).toFixed(2).replace('.', ',') : '';
     $('fDesc').value = t.desc || '';
     $('fDate').value = toInputDate(t.date);
@@ -1852,8 +1892,17 @@
     uiDialog({ title: 'Saldo de ' + a.name, text: 'Quanto tem agora nessa conta? O app soma e desconta os próximos lançamentos a partir daqui.',
       input: true, money: true, allowNeg: a.kind !== 'voucher', value: a.balance ? cur : undefined, ok: 'Salvar' }, function (v) {
       if (v == null) return;
-      a.balance = { value: v, date: Date.now() };
-      save(); render(); refreshPages(); toast('Saldo de ' + a.name + ' atualizado');
+      var now = Date.now(), diff = a.balance ? Math.round((v - cur) * 100) / 100 : 0;
+      a.balance = { value: v, date: now };
+      state.gaps = state.gaps.filter(function (g) { return g.account !== a.id; });
+      save(); render(); refreshPages();
+      if (Math.abs(diff) < 1) { toast('Saldo de ' + a.name + ' atualizado'); return; }
+      // Diferença entre o que o app calculou e o saldo real: algo que o banco não avisou (ex.: Pix enviado)
+      uiDialog({ title: diff < 0 ? 'Saíram ' + money(-diff) + ' que o app não viu' : 'Entraram ' + money(diff) + ' que o app não viu',
+        text: 'O app calculava ' + money(cur) + ' em ' + a.name + '. Pode ser um Pix ou compra que o banco não avisou. Quer lançar a diferença?',
+        ok: diff < 0 ? 'Lançar gasto' : 'Lançar entrada', cancel: 'Só ajustar' }, function (r) {
+        if (r) launchGap(a, diff, now); else toast('Saldo de ' + a.name + ' atualizado');
+      });
     });
   }
   $('reserveBtn').onclick = function () {
@@ -2104,11 +2153,53 @@
     save();
   }
 
+  /* ================= Comprovante compartilhado e atalho "Lançar gasto" ================= */
+  function openAdd(prefill) {
+    if (dlg) closeDialog(null, true);
+    if (accMenuOpen) toggleAccMenu(false);
+    var open = ['catBg', 'cardBg', 'importBg', 'sheetBg', 'detBg'].filter(function (id) { return $(id).classList.contains('open'); });
+    var go = function () { openTx(null, prefill); };
+    if (!open.length) { go(); return; }
+    var n = open.length;
+    open.forEach(function (id) { hideSheet(id, function () { if (--n === 0) go(); }); });
+  }
+  /** Conta de onde saiu o dinheiro do comprovante: pelo app que compartilhou ou pelo banco escrito nele. */
+  function receiptPay(r, pkg) {
+    var a = Pay.matchAccount(state.accounts, { pkg: pkg, bank: r.bank }, 'money');
+    if (!a && !r.bank) { var h = homeAcc(); if (h && h.kind !== 'voucher') a = h; }
+    if (!a && !r.bank && state.defaultAccount) a = accById(state.defaultAccount);
+    return a ? 'account:' + a.id : 'none';
+  }
+  function handleReceipt(o) {
+    var r = RC.parseReceipt(o.text || '', o.pkg || '');
+    if (!r.ok) { toast(r.reason + '. Preencha o lançamento.'); openAdd({}); return; }
+    var prefill = { type: r.type, amount: r.amount, desc: r.desc, date: r.date, pay: receiptPay(r, o.pkg), raw: (r.pix ? 'pix ' : '') + (r.type === 'income' ? 'recebido de ' : 'enviado para ') + r.desc };
+    // Já lançado (pela notificação ou pelo extrato)?
+    var dup = state.transactions.filter(function (t) {
+      return t.type === r.type && Math.abs(t.amount - r.amount) < 0.005 && Math.abs(t.date - r.date) < 36 * 3600000;
+    })[0];
+    var go = function () { openAdd(prefill); setTimeout(function () { toast('Comprovante lido. Confira e toque em Salvar.'); }, 400); };
+    if (dup) {
+      uiDialog({ title: 'Esse já foi lançado?', text: 'Já existe ' + (dup.desc || dup.category) + ' · ' + money(dup.amount) + ' em ' + dm(new Date(dup.date)) + '.',
+        ok: 'Lançar mesmo assim', cancel: 'Não lançar' }, function (ok) { if (ok) go(); });
+    } else go();
+  }
+  function handleAppIntent() {
+    var s = bridge.takeIntent ? bridge.takeIntent() : '';
+    if (!s) return;
+    var o; try { o = JSON.parse(s); } catch (e) { return; }
+    if (o.kind === 'add') openAdd({});
+    else if (o.kind === 'receipt') handleReceipt(o);
+  }
+  window.onAppIntent = function () { setTimeout(handleAppIntent, 60); };
+  window.onReceiptReading = function () { toast('Lendo o comprovante…'); };
+
   // Só no navegador (demonstração/testes): permite simular notificações chegando
-  if (!native) window.__cg = { ingest: function (n) { var r = ingest(n); save(); render(); return r; }, state: function () { return state; } };
+  if (!native) window.__cg = { ingest: function (n) { var r = ingest(n); save(); render(); return r; }, state: function () { return state; }, receipt: function (text, pkg) { handleReceipt({ text: text, pkg: pkg || '' }); } };
   processPending();
   if (newAccounts.length) { setTimeout(function () { toast('Conta ' + newAccounts.join(', ') + ' criada. Informe o saldo em Ajustes → Contas'); newAccounts = []; }, 800); }
   render();
   setTimeout(function () { checkUpdate(false); }, 2000);
+  setTimeout(handleAppIntent, 300); // aberto por um comprovante compartilhado ou pelo atalho
   requestAnimationFrame(function () { moveInd(); stagger($('view-home')); });
 })();

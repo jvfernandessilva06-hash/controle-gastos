@@ -9,10 +9,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.webkit.JavascriptInterface;
@@ -30,7 +33,19 @@ import java.net.URL;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 
+import org.json.JSONObject;
+
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+
 public class MainActivity extends Activity {
+
+    /** Atalho "Lançar gasto" (ícone do app pressionado e botão na barra de notificações). */
+    static final String ACTION_ADD = "br.com.controlegastos.ADD";
+    /** Pedido vindo de fora (comprovante compartilhado ou atalho), esperando a tela pegar. */
+    private volatile String pendingIntentJson = null;
 
     private static final int REQ_FILE = 42;
     private static final int REQ_NOTIFY = 43;
@@ -106,6 +121,119 @@ public class MainActivity extends Activity {
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
         }
+
+        if (savedInstanceState == null) handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+    }
+
+    /** Comprovante compartilhado (imagem, PDF ou texto) ou atalho "Lançar gasto". */
+    @SuppressWarnings("deprecation")
+    private void handleIntent(Intent in) {
+        if (in == null) return;
+        String action = in.getAction();
+        if (ACTION_ADD.equals(action)) {
+            deliver("{\"kind\":\"add\"}");
+            return;
+        }
+        if (!Intent.ACTION_SEND.equals(action)) return;
+        String from = referrerPkg();
+        String text = in.getStringExtra(Intent.EXTRA_TEXT);
+        Uri uri = in.getParcelableExtra(Intent.EXTRA_STREAM);
+        String type = in.getType() == null ? "" : in.getType();
+        if (uri != null && (type.startsWith("image/") || type.equals("application/pdf"))) {
+            readReceipt(uri, type, from, text);
+        } else {
+            deliver(receiptJson(text, from));
+        }
+    }
+
+    /** App que compartilhou (para saber o banco), quando o Android informa. */
+    private String referrerPkg() {
+        try {
+            Uri ref = getReferrer();
+            if (ref != null && "android-app".equals(ref.getScheme())) return ref.getHost();
+        } catch (Exception ignored) { }
+        return "";
+    }
+
+    /** Lê o texto da imagem/PDF no próprio celular (nada é enviado para a internet). */
+    private void readReceipt(Uri uri, String type, String from, String extraText) {
+        callJs("window.onReceiptReading && window.onReceiptReading()");
+        new Thread(() -> {
+            try {
+                InputImage img = type.equals("application/pdf")
+                        ? InputImage.fromBitmap(renderPdf(uri), 0)
+                        : InputImage.fromFilePath(MainActivity.this, uri);
+                TextRecognizer rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                rec.process(img)
+                        .addOnSuccessListener(result -> {
+                            deliver(receiptJson(join(extraText, result.getText()), from));
+                            closeQuietly(rec);
+                        })
+                        .addOnFailureListener(e -> {
+                            deliver(receiptJson(extraText, from));
+                            closeQuietly(rec);
+                        });
+            } catch (Throwable e) {
+                deliver(receiptJson(extraText, from));
+            }
+        }).start();
+    }
+
+    /** Primeira página do PDF como imagem (fundo branco) para ler o texto. */
+    private Bitmap renderPdf(Uri uri) throws Exception {
+        ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(uri, "r");
+        if (pfd == null) throw new Exception("pdf");
+        PdfRenderer renderer = new PdfRenderer(pfd);
+        try {
+            PdfRenderer.Page page = renderer.openPage(0);
+            float scale = Math.min(2.5f, 1800f / Math.max(1, page.getWidth()));
+            int w = Math.max(1, (int) (page.getWidth() * scale)), h = Math.max(1, (int) (page.getHeight() * scale));
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            bmp.eraseColor(Color.WHITE);
+            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            page.close();
+            return bmp;
+        } finally {
+            renderer.close();
+            pfd.close();
+        }
+    }
+
+    private static void closeQuietly(TextRecognizer r) {
+        try {
+            r.close();
+        } catch (Exception ignored) { }
+    }
+
+    private static String join(String a, String b) {
+        if (a == null || a.isEmpty()) return b == null ? "" : b;
+        if (b == null || b.isEmpty()) return a;
+        return a + "\n" + b;
+    }
+
+    private static String receiptJson(String text, String from) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("kind", "receipt");
+            o.put("text", text == null ? "" : text);
+            o.put("pkg", from == null ? "" : from);
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"kind\":\"receipt\",\"text\":\"\",\"pkg\":\"\"}";
+        }
+    }
+
+    /** Guarda o pedido e avisa a tela (se ela ainda estiver carregando, ela pega ao abrir). */
+    private void deliver(String json) {
+        pendingIntentJson = json;
+        callJs("window.onAppIntent && window.onAppIntent()");
     }
 
     @Override
@@ -184,6 +312,13 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean saveData(String json) {
             return Store.write(MainActivity.this, "data.json", json);
+        }
+
+        @JavascriptInterface
+        public String takeIntent() {
+            String s = pendingIntentJson;
+            pendingIntentJson = null;
+            return s == null ? "" : s;
         }
 
         @JavascriptInterface
