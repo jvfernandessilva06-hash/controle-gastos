@@ -245,6 +245,8 @@ public class MainActivity extends Activity {
                 NotificationListenerService.requestRebind(
                         new ComponentName(this, GastosNotificationListener.class));
             } catch (Exception ignored) { }
+            // Se mesmo assim o serviço não ligar (comum logo depois de atualizar o app), força o Android a religar
+            if (web != null) web.postDelayed(this::ensureListenerConnected, 4000);
         }
         callJs("window.onNativeEvent && window.onNativeEvent('resume')");
     }
@@ -289,6 +291,22 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> {
             if (web != null) web.evaluateJavascript(js, null);
         });
+    }
+
+    /**
+     * Com a permissão ligada mas o serviço desconectado, o Android não entrega nenhuma notificação.
+     * Desligar e religar o componente faz o sistema conectar o serviço de novo; ao conectar,
+     * ele lê as notificações de banco que ainda estão na barra, então nada se perde.
+     */
+    private void ensureListenerConnected() {
+        if (isFinishing() || GastosNotificationListener.connected || !isListenerEnabled()) return;
+        try {
+            ComponentName cn = new ComponentName(this, GastosNotificationListener.class);
+            PackageManager pm = getPackageManager();
+            pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+            NotificationListenerService.requestRebind(cn);
+        } catch (Exception ignored) { }
     }
 
     private boolean isListenerEnabled() {

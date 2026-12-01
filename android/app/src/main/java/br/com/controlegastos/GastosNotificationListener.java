@@ -6,6 +6,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -48,6 +49,9 @@ public class GastosNotificationListener extends NotificationListenerService {
         }
     };
 
+    /** Se o Android está mesmo entregando as notificações (depois de atualizar o app ele às vezes para sem avisar). */
+    static volatile boolean connected;
+
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView bg;
     private boolean bgReady;
@@ -57,6 +61,7 @@ public class GastosNotificationListener extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
+        connected = true;
         try {
             StatusBarNotification[] active = getActiveNotifications();
             if (active == null) return;
@@ -65,6 +70,16 @@ public class GastosNotificationListener extends NotificationListenerService {
                     handle(sbn, false);
                 } catch (Exception ignored) { }
             }
+        } catch (Exception ignored) { }
+    }
+
+    /** O sistema soltou o serviço: pede para ligar de novo em vez de ficar sem registrar nada. */
+    @Override
+    public void onListenerDisconnected() {
+        connected = false;
+        super.onListenerDisconnected();
+        try {
+            requestRebind(new ComponentName(this, GastosNotificationListener.class));
         } catch (Exception ignored) { }
     }
 
@@ -79,6 +94,7 @@ public class GastosNotificationListener extends NotificationListenerService {
 
     @Override
     public void onDestroy() {
+        connected = false;
         main.post(() -> {
             if (bg != null) {
                 bg.destroy();

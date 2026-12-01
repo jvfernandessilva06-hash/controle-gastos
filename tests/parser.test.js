@@ -25,6 +25,7 @@ const cases = [
   ['br.com.intermedium', 'Resgate', 'Resgate de R$ 50,00 do Meu Porquinho realizado.', 'saving', 50, 'Meu Porquinho', 'Reserva de emergência'],
   ['br.com.intermedium', 'Compra aprovada', 'Compra no crédito de R$ 9,80 aprovada em 99 MOTO no cartão final 5511.', 'expense', 9.8, '99 Moto', 'Transporte'],
   ['br.com.intermedium', 'Compra aprovada', 'Compra de R$ 12,40 aprovada em DL*99 TECNOLOGIA no cartão final 3322.', 'expense', 12.4, 'Dl 99 Tecnologia', 'Transporte'],
+  ['br.com.intermedium', 'Compra no crédito', 'Olá, Joao. Você acaba de comprar R$ 11,00 em DL*99 RIDE. A compra foi no crédito nacional, com o cartão final 4269.', 'expense', 11, 'Dl 99 Ride', 'Transporte'],
   // Propaganda do banco não é gasto ("pré-aprovado" não é "compra aprovada")
   ['br.com.intermedium', 'Samsung em oferta!', 'Você tem R$ 4.500,00 pré-aprovados no Crediário Digital para garantir seu produto com condições especiais.', null],
   ['br.com.intermedium', 'R$ 4.500,00 na conta', 'Seu crédito extra continua pré-aprovado no Inter. Aproveite!', null],

@@ -355,7 +355,11 @@
     items.forEach(function (n) {
       if (state.transactions.some(function (t) { return t.nid === n.id; })) return;
       if (state.ignored.some(function (x) { return x.id === n.id; })) return;
-      if (ingest(n) === 'added') added++;
+      // A fila já foi esvaziada: um erro numa notificação não pode fazer as outras (nem ela) sumirem
+      try { if (ingest(n) === 'added') added++; }
+      catch (e) {
+        state.ignored.unshift({ id: n.id, pkg: n.pkg, app: n.app, title: n.title, text: n.text, time: n.time, reason: 'erro ao ler esta notificação', unknownApp: false });
+      }
     });
     state.ignored = state.ignored.slice(0, 100);
     save();
