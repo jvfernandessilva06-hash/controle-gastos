@@ -252,6 +252,75 @@
     return { transactions: out, skipped: skipped, cancelled: cancelled };
   }
 
+  /* ---------------- Fatura em PDF (texto já extraído em linhas) ---------------- */
+  var MONTHS = { jan: 0, fev: 1, mar: 2, abr: 3, mai: 4, jun: 5, jul: 6, ago: 7, set: 8, out: 9, nov: 10, dez: 11 };
+  function brl(s) { return parseFloat(String(s).replace(/\./g, '').replace(',', '.')); }
+  /**
+   * Lê as linhas de uma fatura de cartão em PDF (ex.: Inter):
+   * "07 de nov. 2026 DL*99 RIDE - R$ 9,60" (compra) e "07 de nov. 2026 PAGAMENTO ON LINE - + R$ 101,40" (pagamento).
+   * lines: [{ text }] (de GastosPdf.lines). Devolve o mesmo formato de parseFile, com kind 'card',
+   * mais payments (pagamentos/antecipações), summary (totais impressos) e finals (finais de cartão).
+   */
+  function parseInvoiceLines(lines) {
+    var rows = [], payments = [], finals = [], summary = {}, cur = '', bank = '';
+    var due = null;
+    lines.forEach(function (l) {
+      var t = String(l.text || '').replace(/\s+/g, ' ').trim(), n = P.norm(t);
+      if (!bank) { var b = P.BANKS.filter(function (x) { return n.indexOf(P.norm(x)) >= 0; })[0]; if (b && /banco|inter|fatura|cartao/.test(n)) bank = b; }
+      var card = t.match(/^cart[aã]o\s+[\d*•.\s]*?(\d{4})$/i);
+      if (card) { cur = card[1]; if (finals.indexOf(cur) < 0) finals.push(cur); return; }
+      if (/^total\b/.test(n)) return;
+      var dueM = t.match(/[\d*]{4}\*+\d{4}\s+(\d{2})\/(\d{2})\/(\d{4})\s+R\$/) || (/vencimento/.test(n) && t.match(/(\d{2})\/(\d{2})\/(\d{4})/));
+      if (dueM && !due) due = new Date(+dueM[3], +dueM[2] - 1, +dueM[1], 12).getTime();
+      var sm = t.match(/R\$\s?(\d[\d.]*,\d{2})\s*$/);
+      if (sm && !/^\d/.test(t)) {
+        if (/^despesas do mes/.test(n)) summary.expenses = brl(sm[1]);
+        else if (/^valor antecipado/.test(n)) summary.advanced = brl(sm[1]);
+        else if (/^fatura atual/.test(n)) summary.current = brl(sm[1]);
+        else if (/^total da (sua )?fatura/.test(n)) summary.current = summary.current || brl(sm[1]);
+      }
+      // Linha de lançamento: data no começo, valor no fim
+      var m = t.match(/^(\d{1,2})\s*de\s*([a-zç]{3})[a-zç]*\.?\s*(\d{4})\s+(.+?)\s+(\+|-)?\s*R\$\s?(\d[\d.]*,\d{2})$/i) ||
+              t.match(/^(\d{2})\/(\d{2})\/?(\d{4})?\s+(.+?)\s+(\+|-)?\s*R\$\s?(\d[\d.]*,\d{2})$/);
+      if (!m) return;
+      var mon = isNaN(+m[2]) ? MONTHS[P.norm(m[2]).slice(0, 3)] : +m[2] - 1;
+      if (mon === undefined) return;
+      var year = m[3] ? +m[3] : due ? new Date(due).getFullYear() : new Date().getFullYear();
+      var date = new Date(year, mon, +m[1], 12).getTime();
+      var desc = m[4].replace(/\s+-\s*$/, '').replace(/\s+-\s+-?\s*$/, '').trim(), val = brl(m[6]);
+      if (!(val > 0)) return;
+      var nd = P.norm(desc);
+      if (/^pagamento|pagto|pgto/.test(nd)) { payments.push({ date: date, amount: val, last4: cur, desc: desc }); return; }
+      // "+" é crédito na fatura (estorno): entra negativo, como na fatura CSV do Nubank
+      rows.push({ date: date, amount: m[5] === '+' ? -val : val, desc: desc, id: '', last4: cur });
+    });
+    if (!rows.length && !payments.length) throw new Error('Não achei compras nesse PDF. Ele é uma fatura de cartão?');
+    return { kind: 'card', bank: bank, rows: rows, payments: payments, summary: summary, finals: finals, due: due, balance: null, format: 'PDF' };
+  }
+  /**
+   * Quais pagamentos da fatura são antecipação DESTA fatura: os que somam o "Valor antecipado" impresso.
+   * Os outros (ex.: pagamento atrasado da fatura anterior) ficam para a anterior. Devolve um array de booleanos.
+   */
+  function advanceFlags(payments, advanced) {
+    var n = payments.length, flags = payments.map(function () { return true; });
+    if (advanced == null || n > 16) return flags;
+    var target = Math.round(advanced * 100);
+    for (var mask = (1 << n) - 1; mask >= 0; mask--) {
+      var s = 0;
+      for (var i = 0; i < n; i++) if (mask & (1 << i)) s += Math.round(payments[i].amount * 100);
+      if (s === target) return payments.map(function (_, j) { return !!(mask & (1 << j)); });
+    }
+    return flags;
+  }
+  /** Confere a soma lida com o resumo impresso na fatura. */
+  function checkInvoice(parsed) {
+    var sum = Math.round(parsed.rows.reduce(function (s, r) { return s + r.amount; }, 0) * 100) / 100;
+    var adv = Math.round(parsed.payments.filter(function (p, i) { return advanceFlags(parsed.payments, parsed.summary.advanced)[i]; })
+      .reduce(function (s, p) { return s + p.amount; }, 0) * 100) / 100;
+    var exp = parsed.summary.expenses;
+    return { sum: sum, advanced: adv, expected: exp == null ? null : exp, ok: exp == null ? null : Math.abs(sum - exp) < 0.01 };
+  }
+
   function parseFile(text, fileName) {
     var isOFX = /\.ofx$|\.qfx$/i.test(fileName || '') || /<OFX>|OFXHEADER/i.test(text.slice(0, 2000));
     var parsed = isOFX ? parseOFX(text) : parseCSV(text);
@@ -260,7 +329,8 @@
     return parsed;
   }
 
-  var api = { decode: decode, parseFile: parseFile, parseOFX: parseOFX, parseCSV: parseCSV, toTransactions: toTransactions, cleanDesc: cleanDesc };
+  var api = { decode: decode, parseFile: parseFile, parseOFX: parseOFX, parseCSV: parseCSV, toTransactions: toTransactions, cleanDesc: cleanDesc,
+    parseInvoiceLines: parseInvoiceLines, advanceFlags: advanceFlags, checkInvoice: checkInvoice };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GastosImporter = api;
 })(this);

@@ -175,8 +175,8 @@ tfoot td { font-weight: 700; }
 .chip { background: var(--surface-2); border-radius: 99px; padding: 7px 14px; font-size: 13px; color: var(--ink-2); }
 .chip.on { background: var(--ink); color: var(--bg); font-weight: 650; }
 .filter-panel { display: grid; gap: 8px; overflow: hidden; max-height: 0; opacity: 0; transition: max-height .45s var(--ease), opacity .3s, margin .45s var(--ease); }
-.filter-panel.open { max-height: 260px; opacity: 1; margin: 8px 0; }
-.filter-panel select.active { border-color: var(--accent); }
+.filter-panel.open { max-height: 380px; opacity: 1; margin: 8px 0; }
+.filter-panel select.active, .filter-panel input.active { border-color: var(--accent); }
 .filter-sum { font-size: 12.5px; color: var(--muted); margin: 8px 4px 0; }
 .filter-sum b { color: var(--ink); }
 
@@ -472,3 +472,23 @@ label.mini { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
 .gap-act { display: flex; gap: 14px; margin-top: 4px; }
 .gap-act .link { padding: 2px 0; }
 .gap-act .muted-l { color: var(--muted); }
+.home-cc .mid .warn-t { color: var(--warn); }
+/* Relatórios: entradas × gastos, variação e resumo em frases */
+.io-chart { display: flex; align-items: flex-end; gap: 8px; height: 132px; margin: 4px 0 6px; }
+.io-chart .g { flex: 1; display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+.io-chart .bars { display: flex; gap: 3px; align-items: flex-end; justify-content: center; height: 108px; width: 100%; }
+.io-chart i { width: 38%; max-width: 16px; min-height: 2px; border-radius: 5px 5px 0 0; }
+.io-chart i.in, .io-leg i.in { background: var(--in); }
+.io-chart i.out, .io-leg i.out { background: var(--out); }
+.io-chart b { font-size: 11px; color: var(--muted); font-weight: 500; margin-top: 4px; text-transform: capitalize; }
+.io-chart .g.sel b { color: var(--ink); font-weight: 650; }
+.io-leg { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.io-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.delta { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.delta.bad { color: var(--out); }
+.delta.good { color: var(--in); }
+.sum-text p { margin: 0 0 8px; line-height: 1.45; color: var(--ink-2); }
+.sum-text p b { color: var(--ink); }
+.chips.mini { margin: 0; }
+.chips.mini .chip { padding: 5px 10px; font-size: 12px; }
+#repPeriod { margin: 2px 0 0; }

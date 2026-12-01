@@ -83,12 +83,12 @@ test('Saldo de cada conta: base + entradas − saídas (vale, banco, reserva, tr
   assert.strictEqual(Pay.accountBalance(st.accounts[1], txs), 10);
 });
 test('Transferência entre contas próprias: saiu de uma, entrou na outra', () => {
-  const out = notif('br.com.intermedium', 'Inter', 'Pix enviado', 'Você enviou um Pix de R$ 500,00 para Joao Vitor Silva.');
-  const inn = notif('com.nu.production', 'Nubank', 'Pix recebido', 'Você recebeu um Pix de R$ 500,00 de Joao Vitor Silva.', 40000);
+  const out = notif('br.com.intermedium', 'Inter', 'Pix enviado', 'Você enviou um Pix de R$ 500,00 para Jose Carlos Lima.');
+  const inn = notif('com.nu.production', 'Nubank', 'Pix recebido', 'Você recebeu um Pix de R$ 500,00 de Jose Carlos Lima.', 40000);
   assert.strictEqual(Pay.findTransferPair(inn, [out]), out);
-  assert.strictEqual(Pay.findTransferPair(out, [], 'João Vitor Silva'), true, 'Pix para o próprio nome');
+  assert.strictEqual(Pay.findTransferPair(out, [], 'José Carlos Lima'), true, 'Pix para o próprio nome');
   const other = notif('br.com.intermedium', 'Inter', 'Pix enviado', 'Você enviou um Pix de R$ 500,00 para Maria.');
-  assert.strictEqual(Pay.findTransferPair(other, [], 'João Vitor Silva'), null);
+  assert.strictEqual(Pay.findTransferPair(other, [], 'José Carlos Lima'), null);
 });
 test('Banco sem conta cadastrada não cai na conta de outro banco', () => {
   const only = { cards: [], accounts: [{ id: 'inter', name: 'Inter', kind: 'bank', bankName: 'Inter' }], appRules: {}, defaultAccount: 'inter' };

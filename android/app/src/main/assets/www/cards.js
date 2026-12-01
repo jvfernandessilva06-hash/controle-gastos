@@ -39,27 +39,50 @@
     return out;
   }
 
-  /** Agrupa os lançamentos do cartão por fatura. Estornos (entradas) abatem da fatura. */
+  /**
+   * Para qual fatura vai um pagamento feito em `ts`: a fatura fechada que ainda não venceu
+   * ou, depois do vencimento dela, a fatura aberta (pagamento antecipado).
+   */
+  function payKeyFor(card, ts) {
+    var k = invoiceKeyFor(card, ts), prev = addMonths(k, -1), due = dueDate(card, prev);
+    due.setHours(23, 59, 59, 999);
+    return ts <= due.getTime() ? prev : k;
+  }
+  function newInv(k) { return { key: k, total: 0, paid: 0, rest: 0, items: [], payments: [] }; }
+
+  /**
+   * Agrupa os lançamentos do cartão por fatura. Estornos (entradas) abatem da fatura.
+   * Pagamentos de fatura (lançamentos com `billPay: { card, key }`) somam em `paid`; `rest` = quanto falta pagar.
+   */
   function invoices(card, txs) {
     var map = {};
     txs.forEach(function (t) {
+      if (t.billPay && t.billPay.card === card.id) {
+        var pk = t.billPay.key || payKeyFor(card, t.date);
+        var pi = map[pk] || (map[pk] = newInv(pk));
+        pi.paid = Math.round((pi.paid + t.amount) * 100) / 100;
+        pi.payments.push(t);
+        return;
+      }
       if (t.card !== card.id) return;
       parcels(t, card).forEach(function (p) {
-        var inv = map[p.key] || (map[p.key] = { key: p.key, total: 0, items: [] });
+        var inv = map[p.key] || (map[p.key] = newInv(p.key));
         var v = t.type === 'income' ? -p.amount : p.amount;
         inv.total = Math.round((inv.total + v) * 100) / 100;
         inv.items.push({ tx: t, amount: v, k: p.k, n: p.n });
       });
     });
+    Object.keys(map).forEach(function (k) { var i = map[k]; i.rest = Math.max(0, Math.round((i.total - i.paid) * 100) / 100); });
     return map;
   }
 
   /** Situação da fatura: 'open' (aberta), 'closed' (fechada, a pagar), 'late' (vencida), 'paid' (paga). */
-  function status(card, k, now) {
+  function status(card, k, now, inv) {
     now = now || Date.now();
     var paid = card.paid && Object.prototype.hasOwnProperty.call(card.paid, k) ? card.paid[k] : null;
     if (now < closeDate(card, k).getTime()) return 'open';
     if (paid === true) return 'paid';
+    if (inv && inv.total > 0 && inv.rest <= 0) return 'paid'; // pagamentos registrados cobrem a fatura
     var due = dueDate(card, k); due.setHours(23, 59, 59);
     if (now > due.getTime()) return paid === false ? 'late' : 'paid'; // por padrão, fatura vencida conta como paga
     return 'closed';
@@ -68,7 +91,8 @@
   /** Limite usado = tudo que ainda não foi pago (faturas aberta, fechada e parcelas futuras). */
   function usage(card, txs, now) {
     var inv = invoices(card, txs), used = 0;
-    Object.keys(inv).forEach(function (k) { if (status(card, k, now) !== 'paid') used += inv[k].total; });
+    // O que já foi pago (inclusive antecipado) libera o limite na hora
+    Object.keys(inv).forEach(function (k) { if (status(card, k, now, inv[k]) !== 'paid') used += inv[k].total - inv[k].paid; });
     used = Math.max(0, Math.round(used * 100) / 100);
     return { used: used, available: Math.round(((card.limit || 0) - used) * 100) / 100 };
   }
@@ -128,7 +152,7 @@
     return out.sort(function (a, b) { return b.avg - a.avg; });
   }
 
-  var api = { recurring: recurring, key: key, addMonths: addMonths, closeDate: closeDate, dueDate: dueDate, invoiceKeyFor: invoiceKeyFor, parcels: parcels,
+  var api = { recurring: recurring, key: key, addMonths: addMonths, closeDate: closeDate, dueDate: dueDate, invoiceKeyFor: invoiceKeyFor, payKeyFor: payKeyFor, parcels: parcels,
     invoices: invoices, status: status, usage: usage, currentKey: currentKey, matchCard: matchCard };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GastosCards = api;

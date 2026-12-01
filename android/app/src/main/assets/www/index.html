@@ -36,6 +36,7 @@
       </div>
       <div id="gapCard"></div>
       <div id="setupCard"></div>
+      <div id="newMonth"></div>
       <div id="emptyImport"></div>
       <div id="homeCards"></div>
       <div class="card stg">
@@ -65,6 +66,8 @@
         <select id="fltCat" aria-label="Categoria"></select>
         <select id="fltMerchant" aria-label="Estabelecimento"></select>
         <select id="fltPay" aria-label="Forma de pagamento"></select>
+        <select id="fltSort" aria-label="Ordenar"><option value="">Mais recentes primeiro</option><option value="desc">Maior valor primeiro</option><option value="asc">Menor valor primeiro</option></select>
+        <input id="fltMin" class="flt-min" type="text" inputmode="decimal" placeholder="Valor mínimo (R$)" autocomplete="off">
         <button class="link" id="clearFilters">Limpar filtros</button>
       </div>
       <div class="filter-sum" id="filterSum"></div>
@@ -84,15 +87,21 @@
     <section class="view" id="view-reports">
       <div class="monthbar"></div>
       <div class="grid">
-        <div class="card stg span2"><div class="card-h"><h2>Resultado mês a mês</h2><span class="muted-s">entradas − gastos</span></div><div class="table-wrap" id="resultTable"></div>
+        <div class="card stg span2" id="sumCard"><div class="card-h"><h2 id="sumTitle">Resumo do mês</h2><button class="link" id="sumShare">Compartilhar</button></div>
+          <div class="sum-text" id="sumText"></div><button class="link" id="sumMore" style="margin-top:8px">Ver resumo completo</button></div>
+        <div class="card stg span2"><div class="card-h"><h2>Entradas × gastos</h2><span class="muted-s">últimos 6 meses</span></div><div id="ioChart"></div><div class="table-wrap" id="resultTable"></div>
           <p class="muted" style="margin:10px 0 0">Positivo: entrou mais do que você gastou. Negativo: gastou mais do que entrou. Só fica certo quando os gastos do cartão também estão no app.</p></div>
         <div class="card stg span2" id="accRepCard"><div class="card-h"><h2>Por conta</h2><span class="muted-s">toque para ver só a conta</span></div><div class="table-wrap" id="accTable"></div></div>
-        <div class="card stg"><div class="card-h"><h2>Distribuição</h2></div><div id="repDonut"></div></div>
+        <div class="card stg span2"><div class="card-h"><h2>Maiores gastos</h2><span class="chips mini" id="bigToggle"><button class="chip on" data-s="desc">Maiores</button><button class="chip" data-s="asc">Menores</button></span></div>
+          <div id="bigList"></div><button class="link" id="bigAll" style="margin-top:8px">Ver todos por valor</button></div>
+        <div class="chips stg span2" id="repPeriod"><button class="chip on" data-p="1">Mês</button><button class="chip" data-p="3">3 meses</button><button class="chip" data-p="12">12 meses</button></div>
+        <div class="card stg"><div class="card-h"><h2>Distribuição</h2><span class="muted-s rep-per"></span></div><div id="repDonut"></div></div>
         <div class="card stg tappable" id="cardTime"><div class="card-h"><h2>Gastos por dia</h2><button class="link">Detalhes</button></div><div class="muted-s" id="dailyAvg" style="margin:-6px 0 8px"></div><div id="dailyChart"></div></div>
         <div class="card stg span2 tappable" id="cardPay"><div class="card-h"><h2>Débito/Pix × Crédito × Voucher</h2><button class="link">Detalhes</button></div><div class="table-wrap" id="payTable"></div></div>
-        <div class="card stg span2"><div class="card-h"><h2>Por categoria</h2></div><div class="table-wrap" id="catTable"></div></div>
-        <div class="card stg span2"><div class="card-h"><h2>Estabelecimentos</h2></div><div class="table-wrap" id="merchantTable"></div></div>
-        <div class="card stg span2"><div class="card-h"><h2>Entradas</h2></div><div class="table-wrap" id="incomeTable"></div></div>
+        <div class="card stg span2"><div class="card-h"><h2>Por categoria</h2><span class="muted-s rep-per"></span></div><div class="table-wrap" id="catTable"></div></div>
+        <div class="card stg span2"><div class="card-h"><h2>Estabelecimentos</h2><span class="muted-s">toque para ver o relatório</span></div><div class="table-wrap" id="merchantTable"></div></div>
+        <div class="card stg span2"><div class="card-h"><h2>Gastos fixos</h2><span class="muted-s" id="fixedTotal"></span></div><div id="fixedList"></div></div>
+        <div class="card stg span2"><div class="card-h"><h2>Entradas</h2><span class="muted-s rep-per"></span></div><div class="table-wrap" id="incomeTable"></div></div>
       </div>
     </section>
 
@@ -220,10 +229,12 @@
 
 <script src="icons.js"></script>
 <script src="parser.js"></script>
+<script src="pdftext.js"></script>
 <script src="importer.js"></script>
 <script src="cards.js"></script>
 <script src="pay.js"></script>
 <script src="receipt.js"></script>
+<script src="summary.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

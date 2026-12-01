@@ -117,6 +117,13 @@
     return /pre-?\s?aprovad/.test(low) || (PROMO_RE.test(low) && !REAL_TX_RE.test(low));
   }
   var BILL_RE = /fatura/;
+  /** "Pagamento da fatura realizado", "Você pagou R$ X da sua fatura", "Fatura paga", "antecipação da fatura confirmada"... */
+  function isBillPayment(low) {
+    if (!BILL_RE.test(low) || /compra|pague |pagar|evite|vence|venceu|fechou|fechad|disponivel|parcel|minimo/.test(low)) return false;
+    var pay = /(pagamento|pagou|pago|antecipa\w*|quitou)\b.{0,40}fatura|fatura\b.{0,30}\b(paga|quitada|antecipada)\b/.test(low);
+    var done = /realizad|efetuad|confirmad|recebid|aprovad|concluid|sucesso|voce pagou|voce antecipou|foi paga|\bpaga\b|quitada|antecipada/.test(low);
+    return pay && done;
+  }
   var INCOME_RE = /receb(eu|emos|ido|ida)|recebimento|pix recebido|transferencia recebida|voce recebeu|caiu na (sua )?conta|deposito|estorno|estornad|reembolso|cashback|devolvid|credito em conta|salario|rendeu|rendimento/;
   var EXPENSE_RE = /compra|aprovad|pagamento|pagou|pago|pix enviado|enviou|enviado|transferencia enviada|transferiu|transferencia realizada|pix realizado|pix feito|debito|debitad|saque|sacou|gastou|assinatura|cobranca/;
   var LIMIT_ONLY_RE = /limite|saldo (disponivel|atual)|seu saldo/;
@@ -239,6 +246,11 @@
     var low = norm(full);
     for (var i = 0; i < IGNORE_RULES.length; i++) {
       if (IGNORE_RULES[i][0].test(low)) return { ok: false, reason: IGNORE_RULES[i][1], notTx: !!IGNORE_RULES[i][2] };
+    }
+    // Pagamento (ou antecipação) da fatura do cartão: sai da conta, mas não é gasto novo (as compras já contaram)
+    if (isBillPayment(low)) {
+      return { ok: true, tx: { type: 'expense', amount: Math.round(amount * 100) / 100, desc: 'Pagamento da fatura', category: 'Pix/Transferência',
+        date: n.time || Date.now(), bank: bank || n.app || n.pkg, source: 'auto', billPay: true, raw: full.slice(0, 300) } };
     }
     if (isPromo(full)) return { ok: false, reason: 'propaganda ou oferta do banco', promo: true };
     if (BILL_RE.test(low) && !/compra/.test(low)) {

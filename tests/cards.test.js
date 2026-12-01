@@ -104,5 +104,34 @@ test('Fatura importada marca crédito e reconhece parcela', () => {
   assert.strictEqual(t[1].parcel, undefined);
 });
 
+// Cartão que fecha dia 12 e vence dia 18, com pagamento antecipado durante o mês
+const inter = { id: 'ci', name: 'Crédito', bank: 'Inter', last4: '7788', limit: 900, closeDay: 12, dueDay: 18, paid: {} };
+const buy = (day, m, v) => ({ card: 'ci', credit: true, type: 'expense', amount: v, date: d(2026, m, day) });
+const pay = (day, m, v, key) => ({ type: 'expense', amount: v, date: d(2026, m, day), account: 'a1', billPay: Object.assign({ card: 'ci' }, key ? { key } : {}) });
+
+test('Pagamento antes do vencimento vai para a fatura fechada; depois, para a aberta (antecipação)', () => {
+  assert.strictEqual(C.payKeyFor(inter, d(2026, 11, 15)), '2026-11'); // fechou 12/11, vence 18/11
+  assert.strictEqual(C.payKeyFor(inter, d(2026, 11, 7)), '2026-11');  // aberta (fecha 12/11), anterior já venceu
+  assert.strictEqual(C.payKeyFor(inter, d(2026, 11, 25)), '2026-12');
+});
+test('Antecipação desconta da fatura e libera o limite na hora', () => {
+  const txs = [buy(20, 10, 300), buy(5, 11, 292.13), pay(7, 11, 101.40), pay(7, 11, 401.43)];
+  const inv = C.invoices(inter, txs)['2026-11'];
+  assert.deepStrictEqual([inv.total, inv.paid, inv.rest], [592.13, 502.83, 89.30]);
+  assert.strictEqual(C.usage(inter, txs, d(2026, 11, 8)).used, 89.3);
+  assert.strictEqual(C.status(inter, '2026-11', d(2026, 11, 8), inv), 'open');
+  assert.strictEqual(C.status(inter, '2026-11', d(2026, 11, 14), inv), 'closed'); // ainda falta R$ 89,30
+});
+test('Fatura paga pelos pagamentos registrados', () => {
+  const txs = [buy(20, 10, 100), pay(15, 11, 100)];
+  const inv = C.invoices(inter, txs)['2026-11'];
+  assert.strictEqual(C.status(inter, '2026-11', d(2026, 11, 15, 13), inv), 'paid');
+  assert.strictEqual(C.usage(inter, txs, d(2026, 11, 15, 13)).used, 0);
+});
+test('Pagamento não vira compra do cartão', () => {
+  const inv = C.invoices(inter, [pay(15, 11, 50, '2026-11')])['2026-11'];
+  assert.deepStrictEqual([inv.items.length, inv.total, inv.paid], [0, 0, 50]);
+});
+
 console.log(fail ? `\n${fail} falha(s)` : '\nTodos os testes passaram');
 process.exit(fail ? 1 : 0);

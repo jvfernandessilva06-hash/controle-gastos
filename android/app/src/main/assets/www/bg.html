@@ -45,6 +45,7 @@
       var title = t.type === 'income' ? 'Entrada salva · ' + money(t.amount)
         : t.type === 'saving' ? (t.dir < 0 ? 'Resgate salvo · ' : 'Guardado na reserva · ') + money(t.amount)
         : 'Gasto salvo · ' + money(t.amount);
+      if (t.billPay) return { notify: true, title: 'Pagamento de fatura salvo · ' + money(t.amount), text: [pay, 'fora dos gastos'].filter(function (x) { return x; }).join(' · ') };
       var parts = [t.desc, catName, pay].filter(function (x) { return x; });
       return { notify: true, title: title, text: parts.join(' · ') };
     };
