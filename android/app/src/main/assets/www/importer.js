@@ -308,10 +308,12 @@
   /**
    * Quais pagamentos da fatura são antecipação DESTA fatura: os que somam o "Valor antecipado" impresso.
    * Os outros (ex.: pagamento atrasado da fatura anterior) ficam para a anterior. Devolve um array de booleanos.
+   * Sem o valor impresso, devolve null em cada um: quem decide é a data do pagamento (C.payKeyFor).
    */
   function advanceFlags(payments, advanced) {
+    if (advanced == null) return payments.map(function () { return null; });
     var n = payments.length, flags = payments.map(function () { return true; });
-    if (advanced == null || n > 16) return flags;
+    if (n > 16) return flags;
     var target = Math.round(advanced * 100);
     for (var mask = (1 << n) - 1; mask >= 0; mask--) {
       var s = 0;

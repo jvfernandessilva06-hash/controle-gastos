@@ -82,6 +82,14 @@ test('Recorrentes: assinatura mensal sim, corridas de valor variado não', () =>
   assert.strictEqual(r[0].inCurrent, true);
 });
 
+test('Corrida repetida várias vezes na fatura não é assinatura, mesmo com total parecido todo mês', () => {
+  const c = { id: 'r', closeDay: 12, dueDay: 18 };
+  const k = (s) => s.toLowerCase();
+  const txs = [];
+  [9, 10, 11].forEach((m) => [3, 5, 7, 9].forEach((day) => txs.push({ card: 'r', type: 'expense', amount: 9.5, desc: '99 Ride', category: 'Transporte', date: d(2026, m, day) })));
+  assert.deepStrictEqual(C.recurring(c, txs, k, d(2026, 11, 25)), []);
+});
+
 function notif(pkg, text) { return P.parseNotification({ pkg, app: pkg, title: '', text, time: 0 }); }
 test('Notificação de crédito com final do cartão', () => {
   const r = notif('com.nu.production', 'Compra de R$ 25,90 APROVADA em PADARIA para o cartão com final 1234.');

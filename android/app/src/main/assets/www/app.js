@@ -2308,7 +2308,7 @@
         if (ids[id]) return;
         var same = state.transactions.find(function (x) { return x.billPay && Math.abs(x.amount - p.amount) < 0.005 && sameDay(x.date, p.date); });
         if (same) return;
-        var key = stmtKey ? (adv[i] ? stmtKey : C.addMonths(stmtKey, -1)) : C.payKeyFor(card, p.date);
+        var key = stmtKey && adv[i] != null ? (adv[i] ? stmtKey : C.addMonths(stmtKey, -1)) : C.payKeyFor(card, p.date);
         var bp = { type: 'expense', amount: p.amount, desc: 'Pagamento da fatura', category: resolveCat('Pix/Transferência', 'expense'), date: p.date,
           billPay: { card: card.id, key: key }, source: 'import', importId: id, bank: card.name };
         if (card.account) bp.account = card.account;

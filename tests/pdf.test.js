@@ -134,6 +134,12 @@ test('Relatório "Faturas" do app do Inter: total na linha de baixo, crédito co
   const t = I.toTransactions(p).transactions;
   assert.strictEqual(t.length, 3);
   assert.strictEqual(t.find((x) => /99/.test(x.desc)).category, 'Transporte');
+  assert.strictEqual(t.find((x) => /iof/i.test(x.desc)).category, 'Contas');
+});
+
+test('Sem "Valor antecipado" impresso, não supõe que o pagamento é antecipação (a data decide)', () => {
+  assert.deepStrictEqual(I.advanceFlags([{ amount: 50 }, { amount: 20 }], undefined), [null, null]);
+  assert.deepStrictEqual(I.advanceFlags([{ amount: 50 }], null), [null]);
 });
 
 test('Sem resumo impresso, a soma dos "Total CARTÃO" confere a fatura', () => {

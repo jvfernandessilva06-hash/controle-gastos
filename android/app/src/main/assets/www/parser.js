@@ -59,7 +59,7 @@
     ['Assinaturas', ['netflix', 'spotify', 'prime video', 'amazon prime', 'disney', 'hbo', 'max.com', 'youtube',
       'apple.com', 'google play', 'google one', 'deezer', 'globoplay', 'paramount', 'crunchyroll', 'chatgpt', 'openai',
       'microsoft', 'icloud', 'claude.ai', 'anthropic']],
-    ['Contas', ['energia', 'energisa', 'equatorial', 'enel', 'cemig', 'copel', 'cpfl', 'celesc', 'neoenergia', 'coelba',
+    ['Contas', ['energia', 'iof ', 'energisa', 'equatorial', 'enel', 'cemig', 'copel', 'cpfl', 'celesc', 'neoenergia', 'coelba',
       'cosern', 'celpe', 'light ', 'sabesp', 'saneago', 'sanepar', 'copasa', 'embasa', 'caesb', 'brk ', 'agua', 'saneamento',
       'vivo', 'claro', ' tim', 'oi fibra', 'internet', 'telecom', 'condominio', 'aluguel', 'gas ', 'comgas', 'iptu', 'ipva', 'detran']],
     ['Compras', ['amazon', 'mercadolivre', 'mercado livre', 'shopee', 'magalu', 'magazine', 'americanas', 'aliexpress',

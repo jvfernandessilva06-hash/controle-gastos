@@ -134,8 +134,9 @@
         if (it.amount <= 0 || it.n > 1 || it.tx.parcel) return; // parcelas não são recorrência
         var mk = keyFn(it.tx.desc || '');
         if (!mk) return;
-        var o = by[mk] || (by[mk] = { label: it.tx.desc, category: it.tx.category, perKey: {} });
+        var o = by[mk] || (by[mk] = { label: it.tx.desc, category: it.tx.category, perKey: {}, count: {} });
         o.perKey[k] = (o.perKey[k] || 0) + it.amount;
+        o.count[k] = (o.count[k] || 0) + 1;
         o.category = it.tx.category;
       });
     });
@@ -143,7 +144,9 @@
     Object.keys(by).forEach(function (mk) {
       var o = by[mk], vals = Object.keys(o.perKey).map(function (k) { return o.perKey[k]; });
       var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
-      var similar = vals.length >= 2 && max / min <= 1.3;
+      // Assinatura é cobrada 1 ou 2 vezes por fatura; corrida, mercado etc. aparecem várias vezes
+      var many = Object.keys(o.count).some(function (k) { return o.count[k] > 2; });
+      var similar = !many && vals.length >= 2 && max / min <= 1.3;
       if (!similar && !(o.category === 'Assinaturas' && vals.length >= 1)) return;
       var avg = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
       out.push({ key: mk, label: o.label, category: o.category, avg: Math.round(avg * 100) / 100, months: vals.length,
