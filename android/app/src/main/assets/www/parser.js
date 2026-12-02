@@ -50,7 +50,7 @@
       'outback', 'starbucks', 'confeitaria', 'pastel', 'delivery']],
     ['Viagem', ['hotel', 'pousada', 'airbnb', 'booking', 'decolar', '123milhas', 'latam', 'gol linhas', 'azul linhas',
       'rodoviaria', 'passagem']],
-    ['Transporte', ['uber', '99 ', '99app', '99pop', '99 moto', '99 tecnologia', '99taxi', 'indrive', 'taxi', 'metro',
+    ['Transporte', ['uber', '99 ', '99app', '99ride', '99l2l', '99pop', '99 moto', '99 tecnologia', '99taxi', 'indrive', 'taxi', 'metro',
       'onibus', 'estacionamento', 'sem parar', 'pedagio', 'cabify', 'bilhete unico', 'veloe', 'conectcar', 'buser', 'blablacar']],
     ['Casa', ['leroy', 'telhanorte', 'material de constru', 'materiais de constru', 'ferragens', 'tok stok', 'tokstok',
       'camicado', 'moveis', 'madeireira', 'eletrica', 'utilidades']],

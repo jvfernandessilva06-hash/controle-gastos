@@ -2520,6 +2520,19 @@
     return a ? 'account:' + a.id : 'none';
   }
   function handleReceipt(o) {
+    // PDF compartilhado: se for fatura de cartão, importa cada compra (não um gasto só com o total)
+    if (o.pdf && !o.notInvoice) {
+      var bin = atob(o.pdf), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      window.GastosPdf.extract(bytes).then(function (items) {
+        var inv = I.parseInvoiceLines(window.GastosPdf.lines(items));
+        // Comprovante com uma linha parecida não conta: fatura tem cartão ou mais de uma compra
+        if (!inv.finals.length && inv.rows.length + inv.payments.length < 2) throw new Error('não é fatura');
+        toast('Fatura lida: confira e importe');
+        startImport(inv, 'fatura.pdf');
+      }).catch(function () { o.notInvoice = true; handleReceipt(o); });
+      return;
+    }
     var r = RC.parseReceipt(o.text || '', o.pkg || '');
     if (!r.ok) { toast(r.reason + '. Preencha o lançamento.'); openAdd({}); return; }
     var prefill = { type: r.type, amount: r.amount, desc: r.desc, date: r.date, pay: receiptPay(r, o.pkg), raw: (r.pix ? 'pix ' : '') + (r.type === 'income' ? 'recebido de ' : 'enviado para ') + r.desc };
@@ -2544,7 +2557,7 @@
   window.onReceiptReading = function () { toast('Lendo o comprovante…'); };
 
   // Só no navegador (demonstração/testes): permite simular notificações chegando
-  if (!native) window.__cg = { ingest: function (n) { var r = ingest(n); save(); render(); return r; }, state: function () { return state; }, receipt: function (text, pkg) { handleReceipt({ text: text, pkg: pkg || '' }); } };
+  if (!native) window.__cg = { ingest: function (n) { var r = ingest(n); save(); render(); return r; }, state: function () { return state; }, receipt: function (text, pkg, pdf) { handleReceipt({ text: text, pkg: pkg || '', pdf: pdf }); } };
   processPending();
   if (newAccounts.length) { setTimeout(function () { toast('Conta ' + newAccounts.join(', ') + ' criada. Informe o saldo em Ajustes → Contas'); newAccounts = []; }, 800); }
   render();

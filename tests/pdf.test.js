@@ -85,6 +85,62 @@ test('Estorno ("+ R$") numa linha de compra abate da fatura', () => {
   assert.strictEqual(I.toTransactions(p).transactions[0].type, 'income');
 });
 
+/** PDF com fonte Type3 (FontMatrix 1/2048) e cada letra desenhada separada, como o relatório "Faturas" do app do Inter. */
+function makeType3Pdf(lines) {
+  const fm = 1 / 2048, size = 9, gw = (c) => (c === ' ' ? 400 : 700);
+  const content = lines.map(([x0, y, s]) => {
+    let x = x0;
+    return [...s].map((c) => { const op = `BT /F1 ${size} Tf ${x.toFixed(3)} ${y} Td (${c.replace(/[()\\]/g, (k) => '\\' + k)}) Tj ET`; x += gw(c) * fm * size; return op; }).join('\n');
+  }).join('\n');
+  const widths = []; for (let c = 32; c <= 255; c++) widths.push(gw(String.fromCharCode(c)));
+  const z = zlib.deflateSync(Buffer.from(content, 'latin1'));
+  const bufs = [
+    '%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n',
+    `4 0 obj\n<< /Type /Font /Subtype /Type3 /FontMatrix [${fm} 0 0 -${fm} 0 0] /FirstChar 32 /LastChar 255 /Widths [${widths.join(' ')}] /CharProcs << >> /Encoding << /Type /Encoding >> >>\nendobj\n`,
+    `5 0 obj\n<< /Filter /FlateDecode /Length ${z.length} >>\nstream\n`,
+  ].map((p) => Buffer.from(p, 'latin1'));
+  bufs.push(z, Buffer.from('\nendstream\nendobj\ntrailer << /Root 1 0 R >>\n%%EOF', 'latin1'));
+  return new Uint8Array(Buffer.concat(bufs));
+}
+
+test('Fonte Type3 com letras soltas (relatório do app do Inter): palavras e espaços certos', async () => {
+  const lines = T.lines(await T.extract(makeType3Pdf(FATURA), inflate)).map((l) => l.text);
+  assert.ok(lines.includes('30 de out. 2026 DL*99 RIDE - R$ 9,60'), lines.join('\n'));
+  const p = I.parseInvoiceLines(T.lines(await T.extract(makeType3Pdf(FATURA), inflate)));
+  assert.strictEqual(p.rows.length, 3);
+  assert.deepStrictEqual(p.finals, ['5511', '7788']);
+});
+
+test('Relatório "Faturas" do app do Inter: total na linha de baixo, crédito com ícone, cada compra separada', () => {
+  const p = I.parseInvoiceLines([
+    'FULANO DE TAL PERÍODO VALOR TOTAL',
+    'Resumo da fatura 0000****5511 10/11/2026 a 01/12/2026 R$ 130,40',
+    'Despesa total Lançamentos', 'R$ 130,40 3',
+    'CARTÃO 0000****5511', 'Data Movimentação Beneficiário Valor',
+    '17 de nov. 2026 PAGAMENTO ON LINE -  R$ 50,00',
+    'Total CARTÃO 0000****5511 R$ 0,00',
+    'CARTÃO 0000****7788', 'Data Movimentação Beneficiário Valor',
+    '10 de nov. 2026 DL*99RIDE - R$ 9,70',
+    '11 de nov. 2026 MERCADO BOM PRECO - R$ 110,00',
+    '12 de nov. 2026 IOF INTERNACIONAL - R$ 10,70',
+    'Total CARTÃO 0000****7788 R$ 130,40',
+  ].map((text) => ({ text })));
+  assert.strictEqual(p.rows.length, 3);
+  assert.deepStrictEqual(p.payments.map((x) => [x.desc, x.amount]), [['PAGAMENTO ON LINE', 50]]);
+  assert.strictEqual(p.summary.expenses, 130.4);
+  assert.strictEqual(I.checkInvoice(p).ok, true);
+  const t = I.toTransactions(p).transactions;
+  assert.strictEqual(t.length, 3);
+  assert.strictEqual(t.find((x) => /99/.test(x.desc)).category, 'Transporte');
+});
+
+test('Sem resumo impresso, a soma dos "Total CARTÃO" confere a fatura', () => {
+  const p = I.parseInvoiceLines(['CARTÃO 0000****7788', '10 de nov. 2026 DL*99RIDE - R$ 9,70', 'Total CARTÃO 0000****7788 R$ 9,70'].map((text) => ({ text })));
+  assert.strictEqual(p.summary.expenses, 9.7);
+});
+
 test('PDF sem compras dá erro claro', () => {
   assert.throws(() => I.parseInvoiceLines([{ text: 'Olá! Sua fatura chegou' }]), /Não achei compras/);
 });

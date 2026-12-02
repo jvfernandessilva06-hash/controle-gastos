@@ -166,6 +166,8 @@ public class MainActivity extends Activity {
     private void readReceipt(Uri uri, String type, String from, String extraText) {
         callJs("window.onReceiptReading && window.onReceiptReading()");
         new Thread(() -> {
+            // PDF: manda também o arquivo para a tela, que tenta ler como fatura de cartão antes do comprovante
+            final String pdf = type.equals("application/pdf") ? readBase64(uri) : null;
             try {
                 InputImage img = type.equals("application/pdf")
                         ? InputImage.fromBitmap(renderPdf(uri), 0)
@@ -173,17 +175,34 @@ public class MainActivity extends Activity {
                 TextRecognizer rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
                 rec.process(img)
                         .addOnSuccessListener(result -> {
-                            deliver(receiptJson(join(extraText, result.getText()), from));
+                            deliver(receiptJson(join(extraText, result.getText()), from, pdf));
                             closeQuietly(rec);
                         })
                         .addOnFailureListener(e -> {
-                            deliver(receiptJson(extraText, from));
+                            deliver(receiptJson(extraText, from, pdf));
                             closeQuietly(rec);
                         });
             } catch (Throwable e) {
-                deliver(receiptJson(extraText, from));
+                deliver(receiptJson(extraText, from, pdf));
             }
         }).start();
+    }
+
+    /** Bytes do arquivo em base64 (até 15 MB); null se não der para ler. */
+    private String readBase64(Uri uri) {
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (out.size() > 15 * 1024 * 1024) return null;
+            }
+            return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** Primeira página do PDF como imagem (fundo branco) para ler o texto. */
@@ -219,11 +238,16 @@ public class MainActivity extends Activity {
     }
 
     private static String receiptJson(String text, String from) {
+        return receiptJson(text, from, null);
+    }
+
+    private static String receiptJson(String text, String from, String pdf) {
         try {
             JSONObject o = new JSONObject();
             o.put("kind", "receipt");
             o.put("text", text == null ? "" : text);
             o.put("pkg", from == null ? "" : from);
+            if (pdf != null) o.put("pdf", pdf);
             return o.toString();
         } catch (Exception e) {
             return "{\"kind\":\"receipt\",\"text\":\"\",\"pkg\":\"\"}";

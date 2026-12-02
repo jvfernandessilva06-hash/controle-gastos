@@ -215,7 +215,9 @@
       }
     } else {
       var fc = this.get(f.FirstChar) || 0, ws = this.get(f.Widths) || [];
-      ws.forEach(function (w, j) { font.widths[fc + j] = self.get(w); });
+      // Type3: largura vem no espaço do glifo e vale FontMatrix[0] (ex.: 1/2048), não 1/1000
+      var fmx = sub === 'Type3' ? this.get(f.FontMatrix) : null, k = fmx && typeof this.get(fmx[0]) === 'number' ? Math.abs(this.get(fmx[0])) * 1000 : 1;
+      ws.forEach(function (w, j) { font.widths[fc + j] = self.get(w) * k; });
     }
     var tu = f.ToUnicode;
     var p = tu && tu.ref !== undefined ? this.streamOf(tu.ref).then(function (d) { var c = parseCMap(latin1(d)); font.map = c.map; if (sub === 'Type0') font.two = true; else font.two = c.two; }) : Promise.resolve();

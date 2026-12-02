@@ -263,9 +263,15 @@
    */
   function parseInvoiceLines(lines) {
     var rows = [], payments = [], finals = [], summary = {}, cur = '', bank = '';
-    var due = null;
+    var due = null, cardTotal = null, totalNext = false;
     lines.forEach(function (l) {
-      var t = String(l.text || '').replace(/\s+/g, ' ').trim(), n = P.norm(t);
+      // Relatório do app do Inter: o "+" do crédito vem como ícone (caractere de uso privado) antes do valor
+      var t = String(l.text || '').replace(/[-]\s*(?=R\$)/g, '+ ').replace(/[-]/g, '').replace(/\s+/g, ' ').trim(), n = P.norm(t);
+      // "Despesa total" com o valor na linha de baixo ("R$ 463,45 38")
+      if (totalNext) { totalNext = false; var tv = t.match(/^R\$\s?(\d[\d.]*,\d{2})/); if (tv && summary.expenses == null) summary.expenses = brl(tv[1]); }
+      if (/^despesa total/.test(n) && !/R\$/.test(t)) { totalNext = true; return; }
+      var ct = /^total\s*cart/.test(n) && t.match(/R\$\s?(\d[\d.]*,\d{2})\s*$/);
+      if (ct) cardTotal = (cardTotal || 0) + brl(ct[1]);
       if (!bank) { var b = P.BANKS.filter(function (x) { return n.indexOf(P.norm(x)) >= 0; })[0]; if (b && /banco|inter|fatura|cartao/.test(n)) bank = b; }
       var card = t.match(/^cart[aã]o\s+[\d*•.\s]*?(\d{4})$/i);
       if (card) { cur = card[1]; if (finals.indexOf(cur) < 0) finals.push(cur); return; }
@@ -295,6 +301,8 @@
       rows.push({ date: date, amount: m[5] === '+' ? -val : val, desc: desc, id: '', last4: cur });
     });
     if (!rows.length && !payments.length) throw new Error('Não achei compras nesse PDF. Ele é uma fatura de cartão?');
+    // Sem o resumo impresso, a soma dos "Total CARTÃO" serve para conferir
+    if (summary.expenses == null && cardTotal != null) summary.expenses = Math.round(cardTotal * 100) / 100;
     return { kind: 'card', bank: bank, rows: rows, payments: payments, summary: summary, finals: finals, due: due, balance: null, format: 'PDF' };
   }
   /**
