@@ -267,7 +267,7 @@
     lines.forEach(function (l) {
       // Relatório do app do Inter: o "+" do crédito vem como ícone (caractere de uso privado) antes do valor
       var t = String(l.text || '').replace(/[-]\s*(?=R\$)/g, '+ ').replace(/[-]/g, '').replace(/\s+/g, ' ').trim(), n = P.norm(t);
-      // "Despesa total" com o valor na linha de baixo ("R$ 463,45 38")
+      // "Despesa total" com o valor na linha de baixo ("R$ 130,40 3")
       if (totalNext) { totalNext = false; var tv = t.match(/^R\$\s?(\d[\d.]*,\d{2})/); if (tv && summary.expenses == null) summary.expenses = brl(tv[1]); }
       if (/^despesa total/.test(n) && !/R\$/.test(t)) { totalNext = true; return; }
       var ct = /^total\s*cart/.test(n) && t.match(/R\$\s?(\d[\d.]*,\d{2})\s*$/);
